@@ -112,8 +112,8 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
       >
         <header className="dialog-header">
           <div>
-            <p className="eyebrow">{isEditing ? "继续整理" : "保存新的记忆"}</p>
-            <h2 id="editor-title">{form.province ? `从${shortProvinceName(form.province)}开始` : "从一个地方开始"}</h2>
+            <p className="eyebrow">{isEditing ? "把这一页再看一遍" : "留下一页"}</p>
+            <h2 id="editor-title">{form.province ? shortProvinceName(form.province) : "从哪里开始"}</h2>
           </div>
           <button className="icon-button" type="button" onClick={onClose} aria-label="关闭编辑器">
             <X size={22} weight="light" />
@@ -122,12 +122,12 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
         <form className="memory-form" onSubmit={handleSubmit}>
           <div className="form-row form-row--two">
             <label>
-              <span>城市</span>
+              <span>地方</span>
               <input
                 list="city-presets"
                 value={form.city}
                 onChange={(event) => handleCityChange(event.target.value)}
-                placeholder="可以只写这个省，城市以后再补"
+                placeholder="一座城，或一个更小的名字"
                 required={false}
               />
               <datalist id="city-presets">
@@ -137,35 +137,21 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
               </datalist>
             </label>
             <label>
-              <span>省份</span>
+              <span>省</span>
               <input
                 value={form.province}
                 onChange={(event) => update("province", event.target.value)}
-                placeholder="例如：广东省"
+                placeholder="纸上的那一块"
                 required
               />
             </label>
           </div>
-          <div className="form-row form-row--two">
-            <label>
-              <span>日期</span>
-              <input type="month" value={form.date} onChange={(event) => update("date", event.target.value)} />
-            </label>
-            <label>
-              <span>记忆中的时间</span>
-              <input
-                value={form.dateLabel}
-                onChange={(event) => update("dateLabel", event.target.value)}
-                placeholder="例如：2025年春"
-              />
-            </label>
-          </div>
           <label>
-            <span>这段旅行叫什么？</span>
+            <span>那时</span>
             <input
-              value={form.title}
-              onChange={(event) => update("title", event.target.value)}
-              placeholder="给它一个只有你知道的名字，也可以先空着"
+              value={form.dateLabel}
+              onChange={(event) => update("dateLabel", event.target.value)}
+              placeholder="比如：那年夏天"
             />
           </label>
           <label>
@@ -186,32 +172,6 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
               rows={3}
             />
           </label>
-          <div className="form-row form-row--two">
-            <label>
-              <span>同行的人</span>
-              <input
-                value={listToText(form.people)}
-                onChange={(event) => update("people", textToList(event.target.value))}
-                placeholder="用顿号分开"
-              />
-            </label>
-            <label>
-              <span>情绪</span>
-              <input
-                value={listToText(form.emotion)}
-                onChange={(event) => update("emotion", textToList(event.target.value))}
-                placeholder="期待、自由"
-              />
-            </label>
-          </div>
-          <label>
-            <span>标签</span>
-            <input
-              value={listToText(form.tags)}
-              onChange={(event) => update("tags", textToList(event.target.value))}
-              placeholder="春天、独自旅行"
-            />
-          </label>
           <div className="photo-picker">
             {form.cover ? (
               <img src={form.cover} alt="待保存的贴图" className="photo-picker__print" />
@@ -220,40 +180,38 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
             )}
             <div className="photo-picker__copy">
               <label className="secondary-button">
-                {form.cover ? "换一张，重新拍" : "放一张原图进来"}
+                {form.cover ? "换一张" : "放进一张照片"}
                 <input type="file" accept="image/*" onChange={handleImage} disabled={reshooting} />
               </label>
               <p>
-                {reshooting
-                  ? "正在按川内的方式从原图里重拍一张…"
-                  : reshot
-                    ? "已重拍成贴图。原图只当作底片，完整的重拍程序以后再单独做。"
-                    : "你给的是全景，这里先做成一张川内式贴图。"}
+                {reshooting ? "纸上正在显影…" : reshot ? "已经留下一张。" : "原图会收着，纸上用淡的那张。"}
               </p>
             </div>
           </div>
           <details className="advanced-fields">
-            <summary>位置坐标</summary>
+            <summary>还可以记下的</summary>
             <div className="form-row form-row--two">
               <label>
-                <span>纬度</span>
+                <span>同行的人</span>
                 <input
-                  type="number"
-                  step="any"
-                  value={form.lat}
-                  onChange={(event) => update("lat", Number(event.target.value))}
+                  value={listToText(form.people)}
+                  onChange={(event) => update("people", textToList(event.target.value))}
+                  placeholder="用顿号分开"
                 />
               </label>
               <label>
-                <span>经度</span>
+                <span>情绪</span>
                 <input
-                  type="number"
-                  step="any"
-                  value={form.lng}
-                  onChange={(event) => update("lng", Number(event.target.value))}
+                  value={listToText(form.emotion)}
+                  onChange={(event) => update("emotion", textToList(event.target.value))}
+                  placeholder="也可以不写"
                 />
               </label>
             </div>
+            <label>
+              <span>日期</span>
+              <input type="month" value={form.date} onChange={(event) => update("date", event.target.value)} />
+            </label>
           </details>
           <footer className="dialog-actions">
             {isEditing && initialMemory?.id && (
@@ -268,7 +226,7 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
             </button>
             <button className="save-button" type="submit" disabled={saving || reshooting}>
               <Check size={18} weight="bold" />
-              {saving ? "正在保存" : "保存到我的档案"}
+              {saving ? "纸还在合" : "收下这一页"}
             </button>
           </footer>
         </form>

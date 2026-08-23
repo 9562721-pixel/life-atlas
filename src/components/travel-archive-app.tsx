@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import {
   Archive,
+  CaretRight,
   MapTrifold,
   Plus,
   X,
@@ -66,16 +67,14 @@ function ArchiveIndex({
 }
 
 function CoverGate({
-  fading,
   onEnter,
   rootRef,
 }: {
-  fading: boolean;
   onEnter: () => void;
   rootRef: { current: HTMLDivElement | null };
 }) {
   return (
-    <div ref={rootRef} className={fading ? "cover-gate is-leaving" : "cover-gate"}>
+    <div ref={rootRef} className="cover-gate">
       <div
         className="cover-gate__hit"
         role="button"
@@ -100,6 +99,59 @@ function CoverGate({
   );
 }
 
+function CoverWait({
+  lit,
+  ready,
+  progress,
+  onContinue,
+  preloads,
+}: {
+  lit?: boolean;
+  ready: boolean;
+  progress: number;
+  onContinue: () => void;
+  preloads: string[];
+}) {
+  return (
+    <div className={lit ? "cover-wait is-on" : "cover-wait"}>
+      <p className="cover-gate__logo">人生地图</p>
+      <div className="cover-wait__body">
+        <p className="cover-wait__line">纸正在展开。</p>
+        <ol className="cover-wait__guide">
+          <li>远看，是一整张。</li>
+          <li>点到的，会停住。</li>
+          <li>其余的，自己翻过去。</li>
+          <li>近了，再走进去。</li>
+        </ol>
+        <div className="cover-wait__track" aria-hidden="true">
+          <i className="cover-wait__bar" style={{ transform: `scaleX(${Math.min(progress, 100) / 100})` }} />
+        </div>
+        {ready && (
+          <button className="cover-wait__go" type="button" onClick={onContinue}>
+            启程
+          </button>
+        )}
+      </div>
+      <div className="preload-hide" aria-hidden="true">
+        {preloads.map((src) => (
+          <img key={src} src={src} alt="" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function decodeSrc(src: string) {
+  return new Promise<void>((resolve) => {
+    const image = new Image();
+    image.onload = () => {
+      image.decode().then(() => resolve()).catch(() => resolve());
+    };
+    image.onerror = () => resolve();
+    image.src = src;
+  });
+}
+
 export function TravelArchiveApp() {
   const [memories, setMemories] = useState<Memory[]>(SEED_MEMORIES);
   const [selectedId, setSelectedId] = useState<string | null>(SEED_MEMORIES[SEED_MEMORIES.length - 1]?.id ?? null);
@@ -107,22 +159,33 @@ export function TravelArchiveApp() {
   const [editorMemory, setEditorMemory] = useState<Memory | MemoryDraft | undefined>(undefined);
   const [editorOpen, setEditorOpen] = useState(false);
   const [indexOpen, setIndexOpen] = useState(false);
-  const [gate, setGate] = useState<"cover" | "open">("cover");
-  const [coverFading, setCoverFading] = useState(false);
+  const [gate, setGate] = useState<"cover" | "wait" | "map" | "open">(() => {
+    try {
+      const saved = sessionStorage.getItem("atlas.gate");
+      if (saved === "wait" || saved === "map" || saved === "open") return saved;
+    } catch {
+      /* ignore */
+    }
+    return "cover";
+  });
   const enteringRef = useRef(false);
   const coverRef = useRef<HTMLDivElement | null>(null);
+  const wantMapRef = useRef(false);
+  const viewRef = useRef({ gate: "cover" as "cover" | "wait" | "map" | "open", province: null as string | null, archive: false });
   const [examplesHidden, setExamplesHidden] = useState(false);
   const [toast, setToast] = useState("");
-  const [whisperOpen, setWhisperOpen] = useState(true);
   const [openProvince, setOpenProvince] = useState<ProvincePlace | null>(null);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [slide, setSlide] = useState(0);
-  const [mapOpen, setMapOpen] = useState(false);
-  const [mapEntering, setMapEntering] = useState(false);
+  const [held, setHeld] = useState(false);
+  const [warmed, setWarmed] = useState(false);
+  const [waitProgress, setWaitProgress] = useState(0);
+  const [titleOn, setTitleOn] = useState(true);
+  const [shownName, setShownName] = useState("");
+  const [shownTone, setShownTone] = useState("");
 
   const hasPersonalMemories = memories.some((memory) => !memory.isExample);
-  const hasExampleMemories = memories.some((memory) => memory.isExample);
   const visibleMemories = useMemo(() => {
     if (examplesHidden && hasPersonalMemories) {
       return memories.filter((memory) => !memory.isExample);
@@ -183,7 +246,6 @@ export function TravelArchiveApp() {
 
   useEffect(() => {
     setExamplesHidden(localStorage.getItem("travelarchive.examples.hidden") === "true");
-    setWhisperOpen(localStorage.getItem("travelarchive.whisper.dismissed") !== "true");
     void refreshMemories();
   }, []);
 
@@ -192,18 +254,65 @@ export function TravelArchiveApp() {
   }, [examplesHidden]);
 
   useEffect(() => {
+    try {
+      sessionStorage.setItem("atlas.gate", gate);
+    } catch {
+      /* ignore */
+    }
+  }, [gate]);
+
+  useEffect(() => {
     if (!toast) return undefined;
     const timer = window.setTimeout(() => setToast(""), 2600);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  viewRef.current = {
+    gate,
+    province: openProvince?.shortName || null,
+    archive: archiveOpen,
+  };
+
   useEffect(() => {
-    if (gate !== "open" || openProvince || mapOpen) return undefined;
+    if (!history.state?.atlas) history.replaceState({ atlas: 1 }, "");
+    const onPop = () => {
+      history.pushState({ atlas: 1 }, "");
+      const now = viewRef.current;
+      if (now.archive) {
+        setArchiveOpen(false);
+        return;
+      }
+      if (now.province) {
+        setOpenProvince(null);
+        setArchiveOpen(false);
+        setLeaving(false);
+        setGate("open");
+        return;
+      }
+      if (now.gate === "open") {
+        setGate("map");
+        return;
+      }
+      if (now.gate === "map" || now.gate === "wait") {
+        enteringRef.current = false;
+        delete document.documentElement.dataset.entered;
+        wantMapRef.current = false;
+        setWarmed(false);
+        setWaitProgress(0);
+        setGate("cover");
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useEffect(() => {
+    if (gate !== "open" || openProvince || held) return undefined;
     const timer = window.setTimeout(() => {
       setSlide((index) => index + 1);
     }, 14000);
     return () => window.clearTimeout(timer);
-  }, [gate, openProvince, mapOpen, slide]);
+  }, [gate, openProvince, held, slide]);
 
   useEffect(() => {
     let cancelled = false;
@@ -225,6 +334,17 @@ export function TravelArchiveApp() {
     };
   }, [currentRoom]);
 
+  useEffect(() => {
+    const room = pane.show === "a" ? pane.a : pane.b;
+    setTitleOn(false);
+    const timer = window.setTimeout(() => {
+      setShownName(room.shortName);
+      setShownTone(room.tone);
+      window.requestAnimationFrame(() => setTitleOn(true));
+    }, 30);
+    return () => window.clearTimeout(timer);
+  }, [pane.show, pane.a, pane.b]);
+
   const jumpToRoom = (shortName: string) => {
     const index = rooms.findIndex((room) => room.shortName === shortName);
     if (index < 0) return;
@@ -244,10 +364,7 @@ export function TravelArchiveApp() {
     setOpenProvince(place);
     if (memoryId) setSelectedId(memoryId);
     setArchiveOpen(openArchive);
-    localStorage.setItem("travelarchive.whisper.dismissed", "true");
-    setWhisperOpen(false);
     setLeaving(false);
-    setMapOpen(false);
   };
 
   const goToProvince = (place: ProvincePlace, memoryId?: string) => {
@@ -257,28 +374,88 @@ export function TravelArchiveApp() {
     }
     if (leaving) return;
     setLeaving(true);
-    window.setTimeout(() => enterProvince(place, memoryId), 1100);
+    window.setTimeout(() => enterProvince(place, memoryId), 900);
   };
 
   const openMap = () => {
-    setMapEntering(true);
-    setMapOpen(true);
-    window.setTimeout(() => setMapEntering(false), 50);
+    setOpenProvince(null);
+    setLeaving(false);
+    setGate("map");
   };
 
-  const closeMap = () => {
-    setMapOpen(false);
+  const turnFromMap = () => {
+    setHeld(false);
+    setGate("open");
+  };
+
+  const stayOnCarousel = (shortName: string) => {
+    jumpToRoom(shortName);
+    setHeld(true);
+    setGate("open");
   };
 
   const enterBook = useCallback(() => {
     if (enteringRef.current) return;
     enteringRef.current = true;
-    setCoverFading(true);
-    window.setTimeout(() => {
-      setGate("open");
-      setCoverFading(false);
-    }, 1800);
+    setGate("wait");
   }, []);
+
+  const continueToMap = () => {
+    wantMapRef.current = true;
+    if (warmed) setGate("map");
+  };
+
+  useEffect(() => {
+    if (gate !== "wait") return undefined;
+    let cancelled = false;
+    let loaded = false;
+    const start = Date.now();
+    const min = 5600;
+    const names = rooms.map((room) => room.shortName).join("");
+    void Promise.all([
+      document.fonts.ready.catch(() => undefined),
+      document.fonts
+        .load('500 72px "Noto Serif SC"', `${names}人生地图纸正在展开走进去翻过去启程远看一整张`)
+        .catch(() => undefined),
+      decodeSrc(rooms[0]?.src || ""),
+      decodeSrc(rooms[1]?.src || ""),
+      decodeSrc(rooms[2]?.src || ""),
+      import("./life-map"),
+      fetch("/geography/china-provinces.geojson"),
+    ]).then(() => {
+      loaded = true;
+      rooms.slice(3).forEach((room) => {
+        void decodeSrc(room.src);
+      });
+    });
+    const tick = window.setInterval(() => {
+      if (cancelled) return;
+      const elapsed = Date.now() - start;
+      if (elapsed >= 8000) {
+        setWaitProgress(100);
+        setWarmed(true);
+        window.clearInterval(tick);
+        if (wantMapRef.current) setGate("map");
+        return;
+      }
+      if (!loaded) {
+        setWaitProgress(Math.min(90, (elapsed / min) * 90));
+        return;
+      }
+      if (elapsed >= min) {
+        setWaitProgress(100);
+        setWarmed(true);
+        window.clearInterval(tick);
+        if (wantMapRef.current) setGate("map");
+        return;
+      }
+      setWaitProgress((elapsed / min) * 100);
+    }, 50);
+    return () => {
+      cancelled = true;
+      window.clearInterval(tick);
+    };
+  }, [gate, rooms]);
 
   useEffect(() => {
     const go = () => enterBook();
@@ -302,6 +479,8 @@ export function TravelArchiveApp() {
   const backToMap = () => {
     setOpenProvince(null);
     setArchiveOpen(false);
+    setLeaving(false);
+    setGate("map");
   };
 
   const openNewMemory = (seed?: MemoryDraft) => {
@@ -366,12 +545,58 @@ export function TravelArchiveApp() {
 
   if (loading) return <main className="loading-screen">正在打开你的旅行档案…</main>;
 
-  const showCover = gate === "cover" || coverFading;
-  const showStage = gate === "open" || coverFading;
+  const showMap = gate === "wait" || gate === "map";
 
   return (
     <>
-      {showStage && (
+      {gate === "cover" && <CoverGate onEnter={enterBook} rootRef={coverRef} />}
+      {(gate === "cover" || gate === "wait") && (
+        <CoverWait
+          lit={gate === "wait"}
+          ready={warmed}
+          progress={waitProgress}
+          onContinue={continueToMap}
+          preloads={rooms.slice(0, 3).map((room) => room.src)}
+        />
+      )}
+      {showMap && (
+        <div className={gate === "wait" ? "atlas-map-overlay is-warming" : "atlas-map-overlay"} role="dialog" aria-modal="true" aria-label="中国地图">
+          <div className="atlas-map-page atlas-map-page--plate">
+            <div className="atlas-map-canvas atlas-map-canvas--plate">
+              <Suspense fallback={<div className="life-map" aria-hidden="true" />}>
+                <ClientLifeMap
+                  memories={visibleMemories}
+                  selectedMemory={null}
+                  onSelectMemory={() => {}}
+                  onSelectProvince={(place) => stayOnCarousel(place.shortName)}
+                  layoutKey="map-overlay"
+                />
+              </Suspense>
+            </div>
+            {gate === "map" && (
+              <>
+                <p className="atlas-map-mark">人生地图</p>
+                <p className="atlas-map-north" aria-hidden="true">
+                  <span>▲</span>
+                  北
+                </p>
+                <p className="atlas-map-key">
+                  <i className="is-warm" />
+                  还留着
+                  <i />
+                  还合着
+                </p>
+                <p className="atlas-map-verse">空白，也是一种去过。</p>
+                <button className="atlas-map-turn" type="button" onClick={turnFromMap}>
+                  <span>翻过去</span>
+                  <CaretRight size={22} weight="light" />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      {gate === "open" && (
     <main className={openProvince ? "app-shell app-shell--province" : "app-shell app-shell--stage"}>
       {openProvince ? (
         <>
@@ -421,20 +646,29 @@ export function TravelArchiveApp() {
             MAP
           </button>
           <div className="atlas-hero">
-            <p className={currentRoom.tone === "dusk" ? "atlas-kicker atlas-kicker--light" : "atlas-kicker"}>
+            <p className={shownTone === "dusk" ? "atlas-kicker atlas-kicker--light" : "atlas-kicker"}>
               中国
             </p>
-            <h1 className={currentRoom.tone === "dusk" ? "atlas-title atlas-title--light" : "atlas-title"}>
-              {currentRoom.shortName}
+            <h1
+              className={[
+                "atlas-title",
+                shownTone === "dusk" ? "atlas-title--light" : "",
+                titleOn ? "is-on" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            >
+              {shownName}
             </h1>
             <button
-              className={currentRoom.tone === "dusk" ? "atlas-enter atlas-enter--light" : "atlas-enter"}
+              className={shownTone === "dusk" ? "atlas-enter atlas-enter--light" : "atlas-enter"}
               type="button"
               onClick={() =>
                 goToProvince(provincePlace(currentRoom.shortName), currentMemory?.id)
               }
             >
-              走进去
+              <span>走进去</span>
+              <CaretRight size={18} weight="light" />
             </button>
           </div>
           <nav className="atlas-legend" aria-label="各省">
@@ -481,35 +715,6 @@ export function TravelArchiveApp() {
         </div>
       )}
     </main>
-      )}
-      {showCover && <CoverGate fading={coverFading} onEnter={enterBook} rootRef={coverRef} />}
-
-      {mapOpen && (
-        <div className={`atlas-map-overlay ${mapEntering ? "is-entering" : "is-open"}`} role="dialog" aria-modal="true" aria-label="中国地图">
-          <div className="atlas-map-frame">
-            <header className="atlas-map-header">
-              <p className="atlas-map-title">人生地图</p>
-              <button className="atlas-map-close" type="button" onClick={closeMap} aria-label="关闭地图">
-                <X size={20} weight="light" />
-              </button>
-            </header>
-            <div className="atlas-map-canvas">
-              <Suspense fallback={<div className="life-map" aria-hidden="true" />}>
-                <ClientLifeMap
-                  memories={visibleMemories}
-                  selectedMemory={null}
-                  onSelectMemory={() => {}}
-                  onSelectProvince={(place) => {
-                    closeMap();
-                    goToProvince(place);
-                  }}
-                  layoutKey="map-overlay"
-                />
-              </Suspense>
-            </div>
-            <p className="atlas-map-caption">有记忆的地方，像茶渍一样留着温度</p>
-          </div>
-        </div>
       )}
     </>
   );

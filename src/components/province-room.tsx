@@ -99,11 +99,9 @@ export function ProvinceRoom({
             <p className="eyebrow">{place.province}</p>
             <h2>{place.shortName}</h2>
             <p className="room-whisper">{room.whisper}</p>
-            <p className="room-count">
-              {memories.length > 0
-                ? `${memories.length} 页已写下`
-                : "这一省还合着。走进来可以，先不写也可以。"}
-            </p>
+            {memories.length > 0 ? (
+            <p className="room-count">{`${memories.length} 页已写下`}</p>
+            ) : null}
           </div>
           {memories.length > 0 ? (
             <ul className="room-pages">
@@ -127,6 +125,8 @@ export function ProvinceRoom({
             </ul>
           ) : (
             <div className="room-empty">
+              <p className="room-empty__mark">这一页还白着。</p>
+              <p>空白，也是一种去过。</p>
               <p>地图只把你带到门口。写不写，是后来的事。</p>
             </div>
           )}
