@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import {
   Archive,
   MapTrifold,
@@ -7,11 +7,14 @@ import {
 } from "@phosphor-icons/react";
 import { MemoryEditor } from "./memory-editor";
 import { ProvinceRoom } from "./province-room";
-import { ClientLifeMap } from "./client-life-map";
 import { memoryRepository, SEED_MEMORIES } from "@/data/memory-repository";
 import type { Memory, MemoryDraft } from "@/data/types";
 import { shortProvinceName, provincePlace, type ProvincePlace } from "@/data/place";
 import { allProvinceRooms } from "@/data/province-rooms";
+
+const ClientLifeMap = lazy(() =>
+  import("./client-life-map").then((module) => ({ default: module.ClientLifeMap })),
+);
 
 function placeFromMemory(memory: Memory): ProvincePlace {
   return {
@@ -278,6 +281,13 @@ export function TravelArchiveApp() {
   }, []);
 
   useEffect(() => {
+    const go = () => enterBook();
+    if (document.documentElement.dataset.entered === "1") go();
+    window.addEventListener("life-atlas-enter", go);
+    return () => window.removeEventListener("life-atlas-enter", go);
+  }, [enterBook]);
+
+  useEffect(() => {
     const node = coverRef.current;
     if (!node || gate !== "cover") return undefined;
     const go = () => enterBook();
@@ -484,16 +494,18 @@ export function TravelArchiveApp() {
               </button>
             </header>
             <div className="atlas-map-canvas">
-              <ClientLifeMap
-                memories={visibleMemories}
-                selectedMemory={null}
-                onSelectMemory={() => {}}
-                onSelectProvince={(place) => {
-                  closeMap();
-                  goToProvince(place);
-                }}
-                layoutKey="map-overlay"
-              />
+              <Suspense fallback={<div className="life-map" aria-hidden="true" />}>
+                <ClientLifeMap
+                  memories={visibleMemories}
+                  selectedMemory={null}
+                  onSelectMemory={() => {}}
+                  onSelectProvince={(place) => {
+                    closeMap();
+                    goToProvince(place);
+                  }}
+                  layoutKey="map-overlay"
+                />
+              </Suspense>
             </div>
             <p className="atlas-map-caption">有记忆的地方，像茶渍一样留着温度</p>
           </div>

@@ -25,6 +25,7 @@ export const Route = createRootRoute({
       { rel: "stylesheet", href: cssHref(appCss) },
       { rel: "manifest", href: "/__grok/manifest.webmanifest" },
       { rel: "apple-touch-icon", href: "/__grok/icon-180.png" },
+      { rel: "preload", as: "image", href: "/assets/paper-texture.jpg" },
     ],
   }),
   component: () => (
@@ -33,6 +34,11 @@ export const Route = createRootRoute({
         <HeadContent />
       </head>
       <body>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){function go(){document.documentElement.dataset.entered='1';window.dispatchEvent(new Event('life-atlas-enter'));}document.addEventListener('pointerdown',function(e){var t=e.target;if(t&&t.closest&&t.closest('.cover-gate'))go();},true);})();`,
+          }}
+        />
         <PreviewHostBridge />
         <AuthProvider>
           <Outlet />
