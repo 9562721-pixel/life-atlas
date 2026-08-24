@@ -3,6 +3,8 @@ import { Archive, CaretRight, MapTrifold, Plus, X } from "@phosphor-icons/react"
 import { MemoryEditor } from "./memory-editor";
 import { RetrospectionEditor } from "./retrospection-editor";
 import { ProvinceRoom } from "./province-room";
+import { TransitionDirector } from "./transition-director";
+import { useTransitionDirector } from "./use-transition-director";
 import { memoryRepository, SEED_MEMORIES } from "@/data/memory-repository";
 import type { Memory, MemoryDraft } from "@/data/types";
 import { shortProvinceName, provincePlace, type ProvincePlace } from "@/data/place";
@@ -325,6 +327,7 @@ function decodeSrc(src: string) {
 }
 
 export function TravelArchiveApp() {
+  const { transition, directTransition } = useTransitionDirector();
   const [memories, setMemories] = useState<Memory[]>(SEED_MEMORIES);
   const [selectedId, setSelectedId] = useState<string | null>(
     SEED_MEMORIES[SEED_MEMORIES.length - 1]?.id ?? null,
@@ -467,32 +470,36 @@ export function TravelArchiveApp() {
       history.pushState({ atlas: 1 }, "");
       const now = viewRef.current;
       if (now.archive) {
-        setArchiveOpen(false);
+        directTransition("page", () => setArchiveOpen(false));
         return;
       }
       if (now.province) {
-        setOpenProvince(null);
-        setArchiveOpen(false);
-        setLeaving(false);
-        setGate("open");
+        directTransition("page", () => {
+          setOpenProvince(null);
+          setArchiveOpen(false);
+          setLeaving(false);
+          setGate("open");
+        });
         return;
       }
       if (now.gate === "open") {
-        setGate("map");
+        directTransition("page", () => setGate("map"));
         return;
       }
       if (now.gate === "map" || now.gate === "wait") {
-        enteringRef.current = false;
-        delete document.documentElement.dataset.entered;
-        wantMapRef.current = false;
-        setWarmed(false);
-        setWaitProgress(0);
-        setGate("cover");
+        directTransition("dissolve", () => {
+          enteringRef.current = false;
+          delete document.documentElement.dataset.entered;
+          wantMapRef.current = false;
+          setWarmed(false);
+          setWaitProgress(0);
+          setGate("cover");
+        });
       }
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, []);
+  }, [directTransition]);
 
   useEffect(() => {
     if (gate !== "open" || openProvince || held) return undefined;
@@ -557,29 +564,34 @@ export function TravelArchiveApp() {
 
   const goToProvince = (place: ProvincePlace, memoryId?: string) => {
     if (openProvince) {
-      enterProvince(place, memoryId);
+      directTransition("page", () => enterProvince(place, memoryId));
       return;
     }
     if (leaving) return;
-    setLeaving(true);
-    window.setTimeout(() => enterProvince(place, memoryId), 900);
+    directTransition("page", () => enterProvince(place, memoryId));
   };
 
   const openMap = () => {
-    setOpenProvince(null);
-    setLeaving(false);
-    setGate("map");
+    directTransition("page", () => {
+      setOpenProvince(null);
+      setLeaving(false);
+      setGate("map");
+    });
   };
 
   const turnFromMap = () => {
-    setHeld(false);
-    setGate("open");
+    directTransition("page", () => {
+      setHeld(false);
+      setGate("open");
+    });
   };
 
   const stayOnCarousel = (shortName: string) => {
-    jumpToRoom(shortName);
-    setHeld(true);
-    setGate("open");
+    directTransition("page", () => {
+      jumpToRoom(shortName);
+      setHeld(true);
+      setGate("open");
+    });
   };
 
   const enterBook = useCallback(() => {
@@ -594,7 +606,7 @@ export function TravelArchiveApp() {
 
   const continueToMap = () => {
     if (!warmed) return;
-    setGate("map");
+    directTransition("dissolve", () => setGate("map"));
   };
 
   useEffect(() => {
@@ -699,19 +711,49 @@ export function TravelArchiveApp() {
   }, [enterBook, gate]);
 
   const backToMap = () => {
-    setOpenProvince(null);
-    setArchiveOpen(false);
-    setLeaving(false);
-    setGate("map");
+    directTransition("page", () => {
+      setOpenProvince(null);
+      setArchiveOpen(false);
+      setLeaving(false);
+      setGate("map");
+    });
   };
 
   const openNewMemory = (seed?: MemoryDraft) => {
-    setEditorMemory(seed);
-    setEditorOpen(true);
+    directTransition("paper", () => {
+      setEditorMemory(seed);
+      setEditorOpen(true);
+    });
   };
   const openEditMemory = () => {
-    setEditorMemory(archiveMemory ?? selectedMemory ?? undefined);
-    setEditorOpen(true);
+    directTransition("paper", () => {
+      setEditorMemory(archiveMemory ?? selectedMemory ?? undefined);
+      setEditorOpen(true);
+    });
+  };
+  const closeEditor = () => directTransition("paper", () => setEditorOpen(false));
+  const openIndex = () => directTransition("paper", () => setIndexOpen(true));
+  const closeIndex = () => directTransition("paper", () => setIndexOpen(false));
+  const closeRetrospection = () => directTransition("paper", () => setRetrospectMemory(null));
+  const closeDeleteAsk = () => directTransition("paper", () => setPendingDelete(null));
+  const returnToCarousel = () => {
+    directTransition("page", () => {
+      setOpenProvince(null);
+      setArchiveOpen(false);
+      setLeaving(false);
+      setGate("open");
+    });
+  };
+  const openProvinceArchive = (id: string) => {
+    directTransition("page", () => {
+      setSelectedId(id);
+      setArchiveOpen(true);
+    });
+  };
+  const closeProvinceArchive = () => directTransition("page", () => setArchiveOpen(false));
+  const openRetrospection = () => {
+    if (!archiveMemory) return;
+    directTransition("paper", () => setRetrospectMemory(archiveMemory));
   };
   const writeInProvince = () => {
     if (!openProvince) {
@@ -740,33 +782,39 @@ export function TravelArchiveApp() {
   const saveMemory = async (memory: MemoryDraft) => {
     const saved = await memoryRepository.save(memory);
     await refreshMemories(saved.id);
-    setEditorOpen(false);
-    setOpenProvince(null);
-    setArchiveOpen(false);
-    setLeaving(false);
-    setGate("map");
-    setMapFocus(`${saved.lat},${saved.lng},6`);
-    setWorldChange(saved);
-    setToast("你的世界，多了一块新的记忆。");
+    directTransition("ink", () => {
+      setEditorOpen(false);
+      setOpenProvince(null);
+      setArchiveOpen(false);
+      setLeaving(false);
+      setGate("map");
+      setMapFocus(`${saved.lat},${saved.lng},6`);
+      setWorldChange(saved);
+      setToast("你的世界，多了一块新的记忆。");
+    });
   };
   const saveRetrospection = async (text: string) => {
     if (!retrospectMemory) return;
     const saved = await memoryRepository.appendRetrospection(retrospectMemory.id, text);
     await refreshMemories(saved.id);
-    setRetrospectMemory(null);
-    setGate("open");
-    enterProvince(placeFromMemory(saved), saved.id, true);
-    setToast("今天的你，已经写回那一刻。");
+    directTransition("ink", () => {
+      setRetrospectMemory(null);
+      setGate("open");
+      enterProvince(placeFromMemory(saved), saved.id, true);
+      setToast("今天的你，已经写回那一刻。");
+    });
   };
   const deleteMemory = async (id: string) => {
     try {
       await memoryRepository.remove(id);
       await refreshMemories();
-      setEditorOpen(false);
-      setArchiveOpen(false);
-      setPendingDelete(null);
-      setIndexOpen(false);
-      setToast("这一页已经从纸上拿掉");
+      directTransition("dissolve", () => {
+        setEditorOpen(false);
+        setArchiveOpen(false);
+        setPendingDelete(null);
+        setIndexOpen(false);
+        setToast("这一页已经从纸上拿掉");
+      });
     } catch {
       setToast("这一页没能拿掉，请再试一次");
     }
@@ -774,20 +822,25 @@ export function TravelArchiveApp() {
   const requestDelete = (id: string) => {
     const memory = memories.find((item) => item.id === id);
     if (!memory) return;
-    setPendingDelete(memory);
+    directTransition("paper", () => setPendingDelete(memory));
   };
   const openMemoryFromIndex = (id: string) => {
     const memory = visibleMemories.find((item) => item.id === id);
     if (!memory) return;
-    enterProvince(placeFromMemory(memory), id, true);
-    setIndexOpen(false);
+    directTransition("ink", () => {
+      enterProvince(placeFromMemory(memory), id, true);
+      setIndexOpen(false);
+      setGate("open");
+    });
   };
   const openMemoryFromMap = (id: string) => {
     const memory = visibleMemories.find((item) => item.id === id);
     if (!memory) return;
-    setGate("open");
-    enterProvince(placeFromMemory(memory), id, true);
-    setWorldChange(null);
+    directTransition("ink", () => {
+      setGate("open");
+      enterProvince(placeFromMemory(memory), id, true);
+      setWorldChange(null);
+    });
   };
 
   if (loading) return <main className="loading-screen">正在打开你的旅行档案…</main>;
@@ -816,7 +869,7 @@ export function TravelArchiveApp() {
               active="map"
               onMap={() => setGate("map")}
               onPages={turnFromMap}
-              onIndex={() => setIndexOpen(true)}
+              onIndex={openIndex}
               onWrite={() => openNewMemory()}
             />
           ) : (
@@ -859,7 +912,7 @@ export function TravelArchiveApp() {
                   <WorldChange
                     memory={worldChange}
                     stats={lifeStats}
-                    onClose={() => setWorldChange(null)}
+                    onClose={() => directTransition("paper", () => setWorldChange(null))}
                     onOpen={() => openMemoryFromMap(worldChange.id)}
                   />
                 ) : null}
@@ -877,13 +930,8 @@ export function TravelArchiveApp() {
               <SideRail
                 active="room"
                 onMap={backToMap}
-                onPages={() => {
-                  setOpenProvince(null);
-                  setArchiveOpen(false);
-                  setLeaving(false);
-                  setGate("open");
-                }}
-                onIndex={() => setIndexOpen(true)}
+                onPages={returnToCarousel}
+                onIndex={openIndex}
                 onWrite={writeInProvince}
               />
               <ProvinceRoom
@@ -891,16 +939,11 @@ export function TravelArchiveApp() {
                 memories={provinceMemories}
                 archiveMemory={archiveMemory}
                 onBackToMap={backToMap}
-                onOpenMemory={(id) => {
-                  setSelectedId(id);
-                  setArchiveOpen(true);
-                }}
-                onCloseArchive={() => setArchiveOpen(false)}
+                onOpenMemory={openProvinceArchive}
+                onCloseArchive={closeProvinceArchive}
                 onWrite={writeInProvince}
                 onEdit={openEditMemory}
-                onRetrospect={() => {
-                  if (archiveMemory) setRetrospectMemory(archiveMemory);
-                }}
+                onRetrospect={openRetrospection}
                 onDelete={archiveMemory ? () => requestDelete(archiveMemory.id) : undefined}
               />
             </>
@@ -988,7 +1031,7 @@ export function TravelArchiveApp() {
       {editorOpen && (
         <MemoryEditor
           initialMemory={editorMemory}
-          onClose={() => setEditorOpen(false)}
+          onClose={closeEditor}
           onSave={saveMemory}
           onDelete={requestDelete}
         />
@@ -996,14 +1039,14 @@ export function TravelArchiveApp() {
       {retrospectMemory && (
         <RetrospectionEditor
           memory={retrospectMemory}
-          onClose={() => setRetrospectMemory(null)}
+          onClose={closeRetrospection}
           onSave={saveRetrospection}
         />
       )}
       {indexOpen && (
         <ArchiveIndex
           memories={visibleMemories}
-          onClose={() => setIndexOpen(false)}
+          onClose={closeIndex}
           onSelect={openMemoryFromIndex}
           onDelete={requestDelete}
         />
@@ -1011,7 +1054,7 @@ export function TravelArchiveApp() {
       {pendingDelete && (
         <DeleteAsk
           memory={pendingDelete}
-          onKeep={() => setPendingDelete(null)}
+          onKeep={closeDeleteAsk}
           onDrop={() => void deleteMemory(pendingDelete.id)}
         />
       )}
@@ -1020,6 +1063,7 @@ export function TravelArchiveApp() {
           {toast}
         </div>
       )}
+      <TransitionDirector transition={transition} />
     </>
   );
 }
