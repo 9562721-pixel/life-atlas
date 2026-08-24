@@ -13,6 +13,7 @@ type ProvinceRoomProps = {
   onCloseArchive: () => void;
   onWrite: () => void;
   onEdit: () => void;
+  onRetrospect: () => void;
   onDelete?: () => void;
 };
 
@@ -25,6 +26,7 @@ export function ProvinceRoom({
   onCloseArchive,
   onWrite,
   onEdit,
+  onRetrospect,
   onDelete,
 }: ProvinceRoomProps) {
   const room = provinceRoom({ shortName: place.shortName, province: place.province });
@@ -54,7 +56,11 @@ export function ProvinceRoom({
       </div>
 
       <header className="province-room__nav">
-        <button className="room-back" type="button" onClick={archiveMemory ? onCloseArchive : onBackToMap}>
+        <button
+          className="room-back"
+          type="button"
+          onClick={archiveMemory ? onCloseArchive : onBackToMap}
+        >
           <ArrowLeft size={18} weight="light" />
           {archiveMemory ? `回到${place.shortName}` : "回到中国地图"}
         </button>
@@ -78,18 +84,65 @@ export function ProvinceRoom({
               <figcaption>{archiveMemory.chapter || archiveMemory.title}</figcaption>
             </figure>
             <div className="magazine-well">
-              {archiveMemory.title ? <p className="magazine-dek">{archiveMemory.title}</p> : null}
+              {archiveMemory.oneLine || archiveMemory.title ? (
+                <p className="magazine-dek">{archiveMemory.oneLine || archiveMemory.title}</p>
+              ) : null}
               <section className="room-prose room-prose--near">
-                <p className="room-prose__mark">未冷</p>
+                <p className="room-prose__mark">瞬</p>
                 <p>{archiveMemory.story || "还没有留下温度。也可以先空着。"}</p>
               </section>
               <section className="room-prose room-prose--far">
-                <p className="room-prose__mark">已远</p>
-                <p>{archiveMemory.reflection || "也可以先不说。"}</p>
+                <p className="room-prose__mark">溯</p>
+                {archiveMemory.retrospections.length > 0 ? (
+                  <ol className="retrospection-list">
+                    {archiveMemory.retrospections.map((entry) => (
+                      <li key={entry.id}>
+                        <time dateTime={entry.writtenAt}>
+                          {new Date(entry.writtenAt).toLocaleDateString("zh-CN")}
+                        </time>
+                        <p>{entry.text}</p>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p>{archiveMemory.reflection || "现在的你，还没有回来找过这一刻。"}</p>
+                )}
               </section>
+              {(archiveMemory.selfState ||
+                archiveMemory.subjectiveEvaluation ||
+                archiveMemory.emotion.length > 0) && (
+                <dl className="moment-imprint">
+                  {archiveMemory.selfState ? (
+                    <div>
+                      <dt>当时的自己</dt>
+                      <dd>{archiveMemory.selfState}</dd>
+                    </div>
+                  ) : null}
+                  {archiveMemory.subjectiveEvaluation ? (
+                    <div>
+                      <dt>我的评价</dt>
+                      <dd>
+                        {archiveMemory.subjectiveEvaluation}
+                        {archiveMemory.evaluationReason
+                          ? ` · ${archiveMemory.evaluationReason}`
+                          : ""}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {archiveMemory.emotion.length > 0 ? (
+                    <div>
+                      <dt>情绪</dt>
+                      <dd>{archiveMemory.emotion.join("、")}</dd>
+                    </div>
+                  ) : null}
+                </dl>
+              )}
               <footer className="room-archive__actions">
+                <button className="room-primary" type="button" onClick={onRetrospect}>
+                  从今天回望
+                </button>
                 <button className="room-primary" type="button" onClick={onEdit}>
-                  整理这段档案
+                  整理这一瞬
                 </button>
                 {onDelete ? (
                   <button className="room-drop" type="button" onClick={onDelete}>
@@ -107,14 +160,18 @@ export function ProvinceRoom({
             <h2>{place.shortName}</h2>
             <p className="room-whisper">{room.whisper}</p>
             {memories.length > 0 ? (
-            <p className="room-count">{`${memories.length} 页已写下`}</p>
+              <p className="room-count">{`${memories.length} 页已写下`}</p>
             ) : null}
           </div>
           {memories.length > 0 ? (
             <ul className="room-pages">
               {memories.map((memory) => (
                 <li key={memory.id}>
-                  <button type="button" className="room-page" onClick={() => onOpenMemory(memory.id)}>
+                  <button
+                    type="button"
+                    className="room-page"
+                    onClick={() => onOpenMemory(memory.id)}
+                  >
                     {memory.cover ? (
                       <img src={memory.cover} alt="" className="room-page__print" />
                     ) : (

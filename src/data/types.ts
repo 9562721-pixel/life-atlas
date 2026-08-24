@@ -1,3 +1,9 @@
+export type Retrospection = {
+  id: string;
+  writtenAt: string;
+  text: string;
+};
+
 export type Memory = {
   id: string;
   city: string;
@@ -8,14 +14,19 @@ export type Memory = {
   date: string;
   dateLabel: string;
   title: string;
+  oneLine: string;
   chapter: string;
   story: string;
   reflection: string;
+  subjectiveEvaluation: string;
+  evaluationReason: string;
+  selfState: string;
   tags: string[];
   people: string[];
   emotion: string[];
   cover: string;
   coverOriginal?: string;
+  retrospections: Retrospection[];
   isExample: boolean;
   createdAt: string;
   updatedAt: string;
