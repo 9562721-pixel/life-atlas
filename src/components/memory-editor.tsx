@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Check, Image as ImageIcon, Trash, X } from "@phosphor-icons/react";
+import { Check, Copy, Image as ImageIcon, Sparkle, Trash, X } from "@phosphor-icons/react";
 import type { Memory, MemoryDraft } from "@/data/types";
+import { AI_ORGANIZER_PROMPT, parseAiMomentImport } from "@/data/ai-moment-import";
 import { shortProvinceName } from "@/data/place";
 import { rinkoReshoot } from "@/lib/rinko-reshoot";
 import { preparePhoto } from "@/lib/prepare-photo";
@@ -24,9 +25,13 @@ const EMPTY_MEMORY: MemoryDraft = {
   date: "",
   dateLabel: "",
   title: "",
+  oneLine: "",
   chapter: "",
   story: "",
   reflection: "",
+  subjectiveEvaluation: "",
+  evaluationReason: "",
+  selfState: "",
   tags: [],
   people: [],
   emotion: [],
@@ -52,11 +57,17 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
   const [saving, setSaving] = useState(false);
   const [reshooting, setReshooting] = useState(false);
   const [reshot, setReshot] = useState(false);
+  const [aiResult, setAiResult] = useState("");
+  const [aiError, setAiError] = useState("");
+  const [promptCopied, setPromptCopied] = useState(false);
   const isEditing = Boolean(initialMemory?.id);
 
   useEffect(() => {
     setForm(initialMemory ? { ...EMPTY_MEMORY, ...initialMemory } : EMPTY_MEMORY);
     setReshot(false);
+    setAiResult("");
+    setAiError("");
+    setPromptCopied(false);
   }, [initialMemory]);
 
   const update = <K extends keyof MemoryDraft>(key: K, value: MemoryDraft[K]) => {
@@ -94,11 +105,41 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
     event.preventDefault();
     const province = (form.province ?? "").trim();
     const city = form.city.trim() || shortProvinceName(province);
-    const title = form.title.trim() || `${city}的记忆`;
+    const oneLine =
+      form.oneLine?.trim() ||
+      form.title.trim() ||
+      form.story?.trim().split("\n")[0] ||
+      `${city}的瞬间`;
     if (!province || !city) return;
     setSaving(true);
-    await onSave({ ...form, province, city, title });
+    await onSave({ ...form, province, city, title: oneLine, oneLine });
     setSaving(false);
+  };
+
+  const copyOrganizerPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(AI_ORGANIZER_PROMPT);
+      setPromptCopied(true);
+    } catch {
+      setAiError("浏览器没能复制。请手动选中提示词后复制。");
+    }
+  };
+
+  const importAiResult = () => {
+    try {
+      const imported = parseAiMomentImport(aiResult);
+      const preset = CITY_PRESETS[imported.city];
+      setForm((current) => ({
+        ...current,
+        ...imported,
+        province: imported.province || preset?.province || current.province,
+        lat: preset?.lat ?? current.lat,
+        lng: preset?.lng ?? current.lng,
+      }));
+      setAiError("");
+    } catch (error) {
+      setAiError(error instanceof Error ? error.message : "这份结果还不能导入。");
+    }
   };
 
   return (
@@ -113,13 +154,58 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
         <header className="dialog-header">
           <div>
             <p className="eyebrow">{isEditing ? "把这一页再看一遍" : "留下一页"}</p>
-            <h2 id="editor-title">{form.province ? shortProvinceName(form.province) : "从哪里开始"}</h2>
+            <h2 id="editor-title">
+              {form.province ? shortProvinceName(form.province) : "从哪里开始"}
+            </h2>
           </div>
           <button className="icon-button" type="button" onClick={onClose} aria-label="关闭编辑器">
             <X size={22} weight="light" />
           </button>
         </header>
         <form className="memory-form" onSubmit={handleSubmit}>
+          {!isEditing && (
+            <details className="organizer-import">
+              <summary>
+                <span>
+                  <Sparkle size={16} weight="light" /> 让自己的 AI 帮我整理
+                </span>
+                <small>只整理，不美化</small>
+              </summary>
+              <div className="organizer-import__body">
+                <p>
+                  把提示词复制给 ChatGPT、豆包、Claude 或 DeepSeek，再把它返回的 JSON 粘贴回来。
+                </p>
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => void copyOrganizerPrompt()}
+                >
+                  <Copy size={15} weight="light" />
+                  {promptCopied ? "提示词已复制" : "复制整理提示词"}
+                </button>
+                <textarea
+                  value={aiResult}
+                  onChange={(event) => setAiResult(event.target.value)}
+                  placeholder="粘贴 AI 返回的 JSON"
+                  rows={5}
+                  aria-label="AI 整理结果"
+                />
+                {aiError ? (
+                  <p className="organizer-import__error" role="alert">
+                    {aiError}
+                  </p>
+                ) : null}
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={importAiResult}
+                  disabled={!aiResult.trim()}
+                >
+                  导入并保留原话
+                </button>
+              </div>
+            </details>
+          )}
           <div className="form-row form-row--two">
             <label>
               <span>地方</span>
@@ -155,7 +241,7 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
             />
           </label>
           <label>
-            <span>还在身上的</span>
+            <span>瞬 · 那个画面</span>
             <textarea
               value={form.story}
               onChange={(event) => update("story", event.target.value)}
@@ -163,15 +249,42 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
               rows={5}
             />
           </label>
-          <label>
-            <span>现在才说的</span>
-            <textarea
-              value={form.reflection}
-              onChange={(event) => update("reflection", event.target.value)}
-              placeholder="也可以空着。有的事，先合上。"
-              rows={3}
-            />
-          </label>
+          <div className="form-row form-row--two">
+            <label>
+              <span>一句话</span>
+              <input
+                value={form.oneLine}
+                onChange={(event) => update("oneLine", event.target.value)}
+                placeholder="最接近当时的原话"
+              />
+            </label>
+            <label>
+              <span>当时的自己</span>
+              <input
+                value={form.selfState}
+                onChange={(event) => update("selfState", event.target.value)}
+                placeholder="身份、状态，也可以不写"
+              />
+            </label>
+          </div>
+          <div className="form-row form-row--two">
+            <label>
+              <span>我的评价</span>
+              <input
+                value={form.subjectiveEvaluation}
+                onChange={(event) => update("subjectiveEvaluation", event.target.value)}
+                placeholder="喜欢、不喜欢、85分，都可以"
+              />
+            </label>
+            <label>
+              <span>原因</span>
+              <input
+                value={form.evaluationReason}
+                onChange={(event) => update("evaluationReason", event.target.value)}
+                placeholder="没说过，就留空"
+              />
+            </label>
+          </div>
           <div className="photo-picker">
             {form.cover ? (
               <img src={form.cover} alt="待保存的贴图" className="photo-picker__print" />
@@ -184,7 +297,11 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
                 <input type="file" accept="image/*" onChange={handleImage} disabled={reshooting} />
               </label>
               <p>
-                {reshooting ? "纸上正在显影…" : reshot ? "已经留下一张。" : "原图会收着，纸上用淡的那张。"}
+                {reshooting
+                  ? "纸上正在显影…"
+                  : reshot
+                    ? "已经留下一张。"
+                    : "原图会收着，纸上用淡的那张。"}
               </p>
             </div>
           </div>
@@ -209,13 +326,29 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
               </label>
             </div>
             <label>
+              <span>标签</span>
+              <input
+                value={listToText(form.tags)}
+                onChange={(event) => update("tags", textToList(event.target.value))}
+                placeholder="第一次、海边、离开"
+              />
+            </label>
+            <label>
               <span>日期</span>
-              <input type="month" value={form.date} onChange={(event) => update("date", event.target.value)} />
+              <input
+                type="month"
+                value={form.date}
+                onChange={(event) => update("date", event.target.value)}
+              />
             </label>
           </details>
           <footer className="dialog-actions">
             {isEditing && initialMemory?.id && (
-              <button className="danger-button" type="button" onClick={() => onDelete(initialMemory.id!)}>
+              <button
+                className="danger-button"
+                type="button"
+                onClick={() => onDelete(initialMemory.id!)}
+              >
                 <Trash size={17} weight="light" />
                 拿掉
               </button>
