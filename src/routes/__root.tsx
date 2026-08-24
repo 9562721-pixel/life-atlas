@@ -4,7 +4,7 @@ import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import appCss from "../styles.css?url";
 import "../styles.css";
 
-const APP_NAME = "旅行档案";
+const APP_NAME = "人生地图";
 
 function cssHref(href: string) {
   if (href.includes("direct")) return href;

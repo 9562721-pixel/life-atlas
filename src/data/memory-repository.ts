@@ -1,12 +1,12 @@
 import { openDB, type IDBPDatabase } from "idb";
-import type { Memory, MemoryDraft } from "./types";
+import type { Memory, MemoryDraft, Retrospection } from "./types";
 
 const DB_NAME = "travelarchive-v01";
 const DB_VERSION = 1;
 const MEMORY_STORE = "memories";
 const META_STORE = "meta";
 const TOMB_KEY = "travelarchive.removed";
-const SEED_VERSION = 3;
+const SEED_VERSION = 4;
 
 /**
  * Preview adapter. The long-term home for memories is a local folder
@@ -15,47 +15,36 @@ const SEED_VERSION = 3;
  */
 const DEMO_MEMORIES: Memory[] = [
   {
-    id: "memory-dali-2019",
-    city: "大理",
-    province: "云南省",
+    id: "memory-harbin-2019",
+    city: "哈尔滨",
+    province: "黑龙江省",
     country: "中国",
-    lat: 25.6065,
-    lng: 100.2676,
-    date: "2019-07",
-    dateLabel: "2019年夏",
-    title: "风从洱海那边吹来",
-    chapter: "第一次独自停留很久",
-    story:
-      "天刚亮，我沿着还没有醒来的街道慢慢走。那时并不知道应该去哪里，只觉得风从洱海那边吹来，整个人忽然安静下来。",
-    reflection: "有些出发不是为了抵达，而是为了听见自己。",
-    tags: ["独自旅行", "夏天"],
+    lat: 45.8038,
+    lng: 126.5349,
+    date: "2019-01",
+    dateLabel: "2019年冬",
+    title: "那天我第一次意识到，远方是真的。",
+    oneLine: "那天我第一次意识到，远方是真的。",
+    chapter: "离家以后见到的第一场大雪",
+    story: "雪下得很大。我拖着箱子站在路边，不知道下一班车什么时候来。那一刻很冷，也很自由。",
+    reflection: "",
+    subjectiveEvaluation: "喜欢，但不想久住。",
+    evaluationReason: "冬天太冷。",
+    selfState: "第一次离家很远",
+    tags: ["离家", "冬天"],
     people: [],
-    emotion: ["平静"],
-    cover: "/assets/rinko-dali.jpg",
+    emotion: ["自由", "不安"],
+    cover: "/assets/atmosphere-heilongjiang.jpg",
+    retrospections: [
+      {
+        id: "retrospection-harbin-2026",
+        writtenAt: "2026-08-24T08:00:00.000Z",
+        text: "现在再看，那时的我不是勇敢，只是还不知道害怕会是什么样。",
+      },
+    ],
     isExample: true,
-    createdAt: "2019-07-18T08:00:00.000Z",
-    updatedAt: "2019-07-18T08:00:00.000Z",
-  },
-  {
-    id: "memory-beijing-2021",
-    city: "北京",
-    province: "北京市",
-    country: "中国",
-    lat: 39.9042,
-    lng: 116.4074,
-    date: "2021-10",
-    dateLabel: "2021年秋",
-    title: "秋天把城市吹得很远",
-    chapter: "一次迟到很久的重逢",
-    story: "傍晚从胡同里出来时，树叶正落在肩上。我们聊起各自错过的几年，却谁也没有急着解释。",
-    reflection: "后来才明白，重逢不是回到从前，而是重新认识彼此。",
-    tags: ["重逢", "秋天"],
-    people: ["老朋友"],
-    emotion: ["释然"],
-    cover: "/assets/rinko-beijing.jpg",
-    isExample: true,
-    createdAt: "2021-10-09T10:00:00.000Z",
-    updatedAt: "2021-10-09T10:00:00.000Z",
+    createdAt: "2019-01-18T08:00:00.000Z",
+    updatedAt: "2026-08-24T08:00:00.000Z",
   },
   {
     id: "memory-guangzhou-2025",
@@ -64,20 +53,24 @@ const DEMO_MEMORIES: Memory[] = [
     country: "中国",
     lat: 23.1291,
     lng: 113.2644,
-    date: "2025-04",
-    dateLabel: "2025年春",
-    title: "第一次独自旅行",
-    chapter: "骑楼下的一场春雨",
-    story:
-      "一个人坐上绿皮火车，心里有点忐忑，又有点期待。下着小雨，空气里都是湿的。我在骑楼下慢慢走，没有目的地，只想看看这座城市在春天的样子。",
-    reflection: "原来独自出发，不是为了逃离，而是为了与世界重新建立联系。",
-    tags: ["独自旅行", "春天", "雨"],
+    date: "2026-04",
+    dateLabel: "2026年春",
+    title: "那个晚上，我坐在海边，很久没有说话。",
+    oneLine: "那个晚上，我坐在海边，很久没有说话。",
+    chapter: "从哈尔滨走到广东以后",
+    story: "那个晚上，我坐在海边，很久没有说话。没有发生特别的事，但我一直记得风和海水的声音。",
+    reflection: "",
+    subjectiveEvaluation: "想再回来。",
+    evaluationReason: "这里让我安静下来。",
+    selfState: "刚刚结束一段很累的生活",
+    tags: ["海边", "停下来"],
     people: [],
-    emotion: ["期待", "自由"],
+    emotion: ["平静", "疲惫"],
     cover: "/assets/rinko-guangzhou.jpg",
+    retrospections: [],
     isExample: true,
-    createdAt: "2025-04-12T09:00:00.000Z",
-    updatedAt: "2025-04-12T09:00:00.000Z",
+    createdAt: "2026-04-12T09:00:00.000Z",
+    updatedAt: "2026-04-12T09:00:00.000Z",
   },
 ];
 
@@ -144,6 +137,13 @@ async function ensureDemoData() {
   if (seedVersion === SEED_VERSION) return;
   const transaction = database.transaction([MEMORY_STORE, META_STORE], "readwrite");
   const store = transaction.objectStore(MEMORY_STORE);
+  const currentSeeds = new Set(DEMO_MEMORIES.map((memory) => memory.id));
+  const existingRows = await store.getAll();
+  for (const row of existingRows) {
+    if (row.isExample && !currentSeeds.has(row.id)) {
+      await store.delete(row.id);
+    }
+  }
   for (const memory of DEMO_MEMORIES) {
     if (gone.has(memory.id)) continue;
     const existing = await store.get(memory.id);
@@ -160,6 +160,23 @@ function asList(value: unknown): string[] {
   return Array.isArray(value) ? value.map(String).filter(Boolean) : [];
 }
 
+function asRetrospections(value: unknown): Retrospection[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const entry = item as Partial<Retrospection>;
+      const text = String(entry.text || "").trim();
+      if (!text) return null;
+      return {
+        id: String(entry.id || `retrospection-${Date.now().toString(36)}`),
+        writtenAt: String(entry.writtenAt || new Date().toISOString()),
+        text,
+      };
+    })
+    .filter((item): item is Retrospection => Boolean(item));
+}
+
 function normalizeMemory(input: MemoryDraft): Memory {
   const now = new Date().toISOString();
   return {
@@ -171,15 +188,20 @@ function normalizeMemory(input: MemoryDraft): Memory {
     lng: Number(input.lng) || 104,
     date: input.date || "",
     dateLabel: input.dateLabel?.trim() || input.date || "时间未详",
-    title: input.title.trim(),
+    title: input.oneLine?.trim() || input.title.trim(),
+    oneLine: input.oneLine?.trim() || input.title.trim(),
     chapter: input.chapter?.trim() || "",
     story: input.story?.trim() || "",
     reflection: input.reflection?.trim() || "",
+    subjectiveEvaluation: input.subjectiveEvaluation?.trim() || "",
+    evaluationReason: input.evaluationReason?.trim() || "",
+    selfState: input.selfState?.trim() || "",
     tags: asList(input.tags),
     people: asList(input.people),
     emotion: asList(input.emotion),
     cover: input.cover || "",
     coverOriginal: input.coverOriginal || "",
+    retrospections: asRetrospections(input.retrospections),
     isExample: false,
     createdAt: input.createdAt || now,
     updatedAt: now,
@@ -199,6 +221,16 @@ export const memoryRepository = {
     }
     return rows
       .filter((row) => !gone.has(row.id))
+      .map((row) => ({
+        ...normalizeMemory({
+          ...row,
+          oneLine: row.oneLine || row.title,
+          title: row.title || row.oneLine || `${row.city}的瞬间`,
+        }),
+        isExample: Boolean(row.isExample),
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      }))
       .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
   },
   async save(memory: MemoryDraft): Promise<Memory> {
@@ -206,6 +238,33 @@ export const memoryRepository = {
     const normalized = normalizeMemory(memory);
     await database.put(MEMORY_STORE, normalized);
     return normalized;
+  },
+  async appendRetrospection(id: string, text: string): Promise<Memory> {
+    const database = await getDatabase();
+    const existing = await database.get(MEMORY_STORE, id);
+    if (!existing) throw new Error("没有找到这一瞬间");
+    const normalized = normalizeMemory({
+      ...existing,
+      oneLine: existing.oneLine || existing.title,
+      title: existing.title || existing.oneLine || `${existing.city}的瞬间`,
+    });
+    const now = new Date().toISOString();
+    const next: Memory = {
+      ...normalized,
+      isExample: false,
+      createdAt: existing.createdAt,
+      updatedAt: now,
+      retrospections: [
+        ...normalized.retrospections,
+        {
+          id: `retrospection-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 8)}`,
+          writtenAt: now,
+          text: text.trim(),
+        },
+      ],
+    };
+    await database.put(MEMORY_STORE, next);
+    return next;
   },
   async remove(id: string): Promise<void> {
     const database = await getDatabase();
