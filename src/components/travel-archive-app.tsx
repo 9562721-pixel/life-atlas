@@ -5,7 +5,7 @@ import { RetrospectionEditor } from "./retrospection-editor";
 import { ProvinceRoom } from "./province-room";
 import { TransitionDirector } from "./transition-director";
 import { useTransitionDirector } from "./use-transition-director";
-import { readVisualSkin, type VisualSkin } from "./visual-skin";
+import { readVisualSkin, VISUAL_SKIN_STORAGE_KEY, type VisualSkin } from "./visual-skin";
 import { memoryRepository, SEED_MEMORIES } from "@/data/memory-repository";
 import type { Memory, MemoryDraft } from "@/data/types";
 import { shortProvinceName, provincePlace, type ProvincePlace } from "@/data/place";
@@ -166,7 +166,7 @@ function SideRail({
 
 function SkinEditionControl({ skin, onOpen }: { skin: VisualSkin; onOpen: () => void }) {
   const edition = skin === "archive" ? "01" : "02";
-  const name = skin === "archive" ? "纸本叙事" : "写实影像";
+  const name = skin === "archive" ? "纸本叙事" : "影像地图";
   return (
     <button className="skin-edition-control" type="button" onClick={onOpen}>
       <small>装帧 {edition}</small>
@@ -246,8 +246,8 @@ function SkinEditionSheet({
             onClick={() => onSelect("realist")}
           >
             <small>EDITION 02</small>
-            <strong>写实影像</strong>
-            <p>照片向前，从一处真实的光线走进去。</p>
+            <strong>影像地图</strong>
+            <p>照片是地点的温度，地图是记忆的索引。</p>
             <span>{skin === "realist" ? "当前装帧" : "以此重新打开"}</span>
           </button>
         </div>
@@ -341,10 +341,12 @@ function CoverGate({
   fading,
   onEnter,
   rootRef,
+  visualSkin,
 }: {
   fading?: boolean;
   onEnter: () => void;
   rootRef: { current: HTMLDivElement | null };
+  visualSkin: VisualSkin;
 }) {
   return (
     <div ref={rootRef} className={fading ? "cover-gate is-leaving" : "cover-gate"}>
@@ -361,6 +363,10 @@ function CoverGate({
           }
         }}
       >
+        <div className="cover-gate__visual" aria-hidden="true">
+          <img src="/assets/atmosphere-jiangnan.jpg" alt="" />
+          <i />
+        </div>
         <i className="archive-light archive-light--cover" aria-hidden="true" />
         <div className="cover-gate__brand">
           <p className="cover-gate__logo">人生地图</p>
@@ -377,12 +383,14 @@ function CoverGate({
           <p>才开始在记忆里慢慢显影。</p>
         </div>
         <span className="cover-gate__enter">
-          翻开
-          <b aria-hidden="true">↓</b>
+          {visualSkin === "realist" ? "进入地图" : "翻开"}
+          <b aria-hidden="true">{visualSkin === "realist" ? "→" : "↓"}</b>
         </span>
         <div className="cover-gate__registry" aria-hidden="true">
           <span>LIFE ARCHIVE</span>
-          <small>纸还合着，你要自己掀开。</small>
+          <small>
+            {visualSkin === "realist" ? "地点只是入口，留下的是时间。" : "纸还合着，你要自己掀开。"}
+          </small>
         </div>
       </div>
     </div>
@@ -394,23 +402,43 @@ function CoverWait({
   ready,
   progress,
   onContinue,
+  visualSkin,
 }: {
   lit?: boolean;
   ready: boolean;
   progress: number;
   onContinue: () => void;
+  visualSkin: VisualSkin;
 }) {
+  const realistStatus = ready
+    ? "地图已经亮起"
+    : progress < 48
+      ? "整理影像"
+      : progress < 82
+        ? "展开地图"
+        : "点亮去过的地方";
+
   return (
     <div className={lit ? "cover-wait is-on" : "cover-wait"}>
+      <div className="cover-wait__visual" aria-hidden="true">
+        <img src="/assets/atmosphere-jiangnan.jpg" alt="" />
+        <i />
+      </div>
       <p className="cover-gate__logo">人生地图</p>
       <div className="cover-wait__body">
-        <p className="cover-wait__line">纸正在展开。</p>
-        <ol className="cover-wait__guide">
-          <li>远看，是一整张。</li>
-          <li>点到的，会停住。</li>
-          <li>其余的，自己翻过去。</li>
-          <li>近了，再走进去。</li>
-        </ol>
+        <p className="cover-wait__line">
+          {visualSkin === "realist" ? realistStatus : "纸正在展开。"}
+        </p>
+        {visualSkin === "archive" ? (
+          <ol className="cover-wait__guide">
+            <li>远看，是一整张。</li>
+            <li>点到的，会停住。</li>
+            <li>其余的，自己翻过去。</li>
+            <li>近了，再走进去。</li>
+          </ol>
+        ) : (
+          <p className="cover-wait__note">{`${Math.round(progress)}% · 你的私人档案`}</p>
+        )}
         <div className="cover-wait__track" aria-hidden="true">
           <i
             className="cover-wait__bar"
@@ -421,7 +449,7 @@ function CoverWait({
         </div>
         {ready ? (
           <button className="cover-wait__go is-ready" type="button" onClick={onContinue}>
-            启程
+            {visualSkin === "realist" ? "看地图" : "启程"}
           </button>
         ) : (
           <span className="cover-wait__hold" aria-hidden="true" />
@@ -567,7 +595,7 @@ export function TravelArchiveApp() {
   useEffect(() => {
     document.documentElement.dataset.visualSkin = visualSkin;
     try {
-      localStorage.setItem("life-atlas.visual-skin", visualSkin);
+      localStorage.setItem(VISUAL_SKIN_STORAGE_KEY, visualSkin);
     } catch {
       /* ignore */
     }
@@ -734,8 +762,8 @@ export function TravelArchiveApp() {
     setWarmed(false);
     setCoverFading(true);
     setGate("wait");
-    window.setTimeout(() => setCoverFading(false), 4200);
-  }, []);
+    window.setTimeout(() => setCoverFading(false), visualSkin === "realist" ? 1100 : 4200);
+  }, [visualSkin]);
 
   const continueToMap = () => {
     if (!warmed) return;
@@ -769,13 +797,13 @@ export function TravelArchiveApp() {
     setWarmed(false);
     setWaitProgress((value) => Math.max(20, value));
     const start = Date.now();
-    const min = 7200;
+    const min = visualSkin === "realist" ? 2400 : 7200;
     const names = rooms.map((room) => room.shortName).join("");
 
     const tick = window.setInterval(() => {
       if (cancelled) return;
       const elapsed = Date.now() - start;
-      if (elapsed >= 18000) loaded = true;
+      if (elapsed >= 12000) loaded = true;
       if (!loaded) {
         setWaitProgress(Math.max(20, Math.min(92, 20 + (elapsed / min) * 72)));
         return;
@@ -816,7 +844,9 @@ export function TravelArchiveApp() {
       const raw = await fetch("/geography/china-provinces.geojson")
         .then((res) => res.text())
         .catch(() => "");
-      await new Promise((resolve) => window.setTimeout(resolve, 1600));
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, visualSkin === "realist" ? 220 : 1600),
+      );
       if (cancelled) return;
       if (raw) {
         try {
@@ -828,7 +858,9 @@ export function TravelArchiveApp() {
       await yieldPaint();
       if (cancelled) return;
       setPreheat(true);
-      await new Promise((resolve) => window.setTimeout(resolve, 720));
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, visualSkin === "realist" ? 180 : 720),
+      );
       if (cancelled) return;
       loaded = true;
       rooms.slice(3).forEach((room) => {
@@ -842,7 +874,7 @@ export function TravelArchiveApp() {
       cancelled = true;
       window.clearInterval(tick);
     };
-  }, [gate, rooms]);
+  }, [gate, rooms, visualSkin]);
 
   useEffect(() => {
     const go = () => enterBook();
@@ -1015,6 +1047,7 @@ export function TravelArchiveApp() {
           fading={gate !== "cover" || coverFading}
           onEnter={enterBook}
           rootRef={coverRef}
+          visualSkin={visualSkin}
         />
       )}
       {(gate === "cover" || gate === "wait" || coverFading) && (
@@ -1023,6 +1056,7 @@ export function TravelArchiveApp() {
           ready={warmed}
           progress={waitProgress}
           onContinue={continueToMap}
+          visualSkin={visualSkin}
         />
       )}
       {(gate === "wait" || gate === "map") && (
@@ -1039,6 +1073,10 @@ export function TravelArchiveApp() {
             <span className="atlas-warm-slot" />
           )}
           <div className={gate === "map" ? "atlas-map-home" : "atlas-warm-map"}>
+            <div className="edition-map-world" aria-hidden="true">
+              <img src="/assets/atmosphere-jiangnan.jpg" alt="" />
+              <i />
+            </div>
             {(preheat || gate === "map") && (
               <div className="atlas-map-canvas atlas-map-canvas--plate">
                 <Suspense fallback={<div className="life-map" aria-hidden="true" />}>

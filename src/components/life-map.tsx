@@ -177,34 +177,32 @@ function provinceStyleFor(
   }
   if (selected) {
     return {
-      color: "#7a3a28",
-      weight: 1.8,
-      opacity: 0.95,
-      fillColor: "#c45c48",
-      fillOpacity: 0.38,
+      color: "#f2e8d9",
+      weight: 1.45,
+      opacity: 0.98,
+      fillColor: "#b96d59",
+      fillOpacity: 0.72,
       lineCap: "round",
       lineJoin: "round",
     };
   }
   if (visited) {
-    // 茶渍晕开：静态柔边色块
     return {
-      color: "#8a5a48",
-      weight: 1.15,
-      opacity: 0.82,
-      fillColor: "#c45c48",
-      fillOpacity: 0.22,
+      color: "#ddd2c3",
+      weight: 1.05,
+      opacity: 0.84,
+      fillColor: "#9f594b",
+      fillOpacity: 0.32,
       lineCap: "round",
       lineJoin: "round",
     };
   }
-  // 未点亮：完整轮廓 + 极淡
   return {
-    color: "#9a9084",
-    weight: 0.95,
-    opacity: 0.45,
-    fillColor: "#f4efe4",
-    fillOpacity: 0.12,
+    color: "#d3c9bc",
+    weight: 0.78,
+    opacity: 0.54,
+    fillColor: "#f1e8da",
+    fillOpacity: 0.055,
     lineCap: "round",
     lineJoin: "round",
   };
@@ -302,15 +300,15 @@ export function LifeMap({
                 const isSelected = shortName === selectedProvince;
                 layer.setStyle({
                   ...provinceStyleFor(visited, isSelected, visualSkin),
-                  fillColor: visualSkin === "archive" ? "#a84938" : "#c45c48",
+                  fillColor: visualSkin === "archive" ? "#a84938" : "#b96d59",
                   fillOpacity:
                     visualSkin === "archive"
                       ? visited || isSelected
                         ? 0.24
                         : 0.1
                       : visited || isSelected
-                        ? 0.42
-                        : 0.18,
+                        ? 0.68
+                        : 0.16,
                   opacity: 1,
                   weight: visited ? 1.6 : 1.25,
                 });
