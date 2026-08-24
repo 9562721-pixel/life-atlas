@@ -13,6 +13,7 @@ type ProvinceRoomProps = {
   onCloseArchive: () => void;
   onWrite: () => void;
   onEdit: () => void;
+  onDelete?: () => void;
 };
 
 export function ProvinceRoom({
@@ -24,6 +25,7 @@ export function ProvinceRoom({
   onCloseArchive,
   onWrite,
   onEdit,
+  onDelete,
 }: ProvinceRoomProps) {
   const room = provinceRoom({ shortName: place.shortName, province: place.province });
   const style = {
@@ -89,6 +91,11 @@ export function ProvinceRoom({
                 <button className="room-primary" type="button" onClick={onEdit}>
                   整理这段档案
                 </button>
+                {onDelete ? (
+                  <button className="room-drop" type="button" onClick={onDelete}>
+                    拿掉这一页
+                  </button>
+                ) : null}
               </footer>
             </div>
           </div>

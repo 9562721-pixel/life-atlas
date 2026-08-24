@@ -44,7 +44,7 @@ type MemoryEditorProps = {
   initialMemory?: Memory | MemoryDraft;
   onClose: () => void;
   onSave: (memory: MemoryDraft) => Promise<void>;
-  onDelete: (id: string) => Promise<void>;
+  onDelete: (id: string) => void | Promise<void>;
 };
 
 export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: MemoryEditorProps) {
@@ -217,7 +217,7 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
             {isEditing && initialMemory?.id && (
               <button className="danger-button" type="button" onClick={() => onDelete(initialMemory.id!)}>
                 <Trash size={17} weight="light" />
-                删除
+                拿掉
               </button>
             )}
             <span className="dialog-actions__spacer" />

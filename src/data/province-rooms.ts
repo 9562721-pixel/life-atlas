@@ -41,16 +41,22 @@ const P = {
   chongqing: "/assets/atmosphere-chongqing.jpg",
   shaanxi: "/assets/atmosphere-shaanxi.jpg",
   qinghai: "/assets/atmosphere-qinghai.jpg",
-  hongkong: "/assets/atmosphere-hongkong.jpg",
+  hongkong: "/assets/atmosphere-hongkong.jpg?v=3",
   liaoning: "/assets/atmosphere-liaoning.jpg",
-  heilongjiang: "/assets/atmosphere-heilongjiang.jpg",
+  heilongjiang: "/assets/atmosphere-heilongjiang.jpg?v=3",
   hubei: "/assets/atmosphere-hubei.jpg",
   hunan: "/assets/atmosphere-hunan.jpg",
   jilin: "/assets/atmosphere-jilin.jpg",
   macau: "/assets/atmosphere-macau.jpg",
   hebei: "/assets/atmosphere-hebei.jpg",
   ningxia: "/assets/atmosphere-ningxia.jpg",
-  fujian: "/assets/atmosphere-fujian.jpg",
+  fujian: "/assets/atmosphere-fujian.jpg?v=3",
+  taiwan: "/assets/atmosphere-taiwan.jpg?v=3",
+  hainan: "/assets/atmosphere-hainan.jpg?v=3",
+  guizhou: "/assets/atmosphere-guizhou.jpg?v=3",
+  xinjiang: "/assets/atmosphere-xinjiang.jpg?v=3",
+  gansu: "/assets/atmosphere-gansu.jpg?v=3",
+  shanghai: "/assets/atmosphere-shanghai.jpg?v=3",
 } as const;
 
 const ROOMS: Record<string, ProvinceRoomSpec> = {
@@ -159,7 +165,7 @@ const ROOMS: Record<string, ProvinceRoomSpec> = {
     muted: "#c8b6bc",
     accent: "#d26578",
     paper: "#1a1418",
-    src: P.jiangnan,
+    src: P.shanghai,
     whisper: "玻璃上的雨，把路灯揉开。",
   },
   江苏: {
@@ -303,7 +309,7 @@ const ROOMS: Record<string, ProvinceRoomSpec> = {
     muted: "#6e6454",
     accent: "#c49054",
     paper: "#f6eedc",
-    src: P.minhai,
+    src: P.hainan,
     whisper: "盐和光，下午很长。",
   },
   重庆: {
@@ -339,7 +345,7 @@ const ROOMS: Record<string, ProvinceRoomSpec> = {
     muted: "#586458",
     accent: "#6a8a68",
     paper: "#eef0e8",
-    src: P.dali,
+    src: P.guizhou,
     whisper: "山的银绿，天总是低的。",
   },
   云南: {
@@ -387,7 +393,7 @@ const ROOMS: Record<string, ProvinceRoomSpec> = {
     muted: "#6c5c4c",
     accent: "#b07844",
     paper: "#f4ead8",
-    src: P.xibei,
+    src: P.gansu,
     whisper: "路上的尘，把天也磨旧。",
   },
   青海: {
@@ -423,7 +429,7 @@ const ROOMS: Record<string, ProvinceRoomSpec> = {
     muted: "#6e6454",
     accent: "#c4a05c",
     paper: "#f6eedc",
-    src: P.xibei,
+    src: P.xinjiang,
     whisper: "漂白的金，路一直向前。",
   },
   香港: {
@@ -459,7 +465,7 @@ const ROOMS: Record<string, ProvinceRoomSpec> = {
     muted: "#566860",
     accent: "#5a8a76",
     paper: "#eaf2ec",
-    src: P.minhai,
+    src: P.taiwan,
     whisper: "海风的绿，午后是软的。",
   },
 };

@@ -30,10 +30,12 @@ function ArchiveIndex({
   memories,
   onClose,
   onSelect,
+  onDelete,
 }: {
   memories: Memory[];
   onClose: () => void;
   onSelect: (id: string) => void;
+  onDelete: (id: string) => void;
 }) {
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
@@ -53,28 +55,119 @@ function ArchiveIndex({
           </button>
         </header>
         <div className="archive-index-list">
-          {[...memories].reverse().map((memory) => (
-            <button key={memory.id} type="button" onClick={() => onSelect(memory.id)}>
-              <span className="archive-index-date">{memory.dateLabel}</span>
-              <strong>{memory.city}</strong>
-              <span>{memory.title}</span>
-            </button>
-          ))}
+          {memories.length === 0 ? (
+            <p className="archive-index-empty">这一本还是白的。</p>
+          ) : (
+            [...memories].reverse().map((memory) => (
+              <div key={memory.id} className="archive-index-row">
+                <button type="button" onClick={() => onSelect(memory.id)}>
+                  <span className="archive-index-date">{memory.dateLabel}</span>
+                  <strong>{memory.city}</strong>
+                  <span>{memory.title}</span>
+                </button>
+                <button
+                  className="archive-index-drop"
+                  type="button"
+                  aria-label={`拿掉${memory.city}`}
+                  onClick={() => onDelete(memory.id)}
+                >
+                  拿掉
+                </button>
+              </div>
+            ))
+          )}
         </div>
       </section>
     </div>
   );
 }
 
+function SideRail({
+  active,
+  onMap,
+  onPages,
+  onIndex,
+  onWrite,
+}: {
+  active: "map" | "pages" | "room";
+  onMap: () => void;
+  onPages?: () => void;
+  onIndex: () => void;
+  onWrite: () => void;
+}) {
+  return (
+    <nav className="side-rail" aria-label="主要导航">
+      <div className="wordmark">
+        <span>人生地图</span>
+        <small>TRAVEL ARCHIVE</small>
+      </div>
+      <div className="nav-links">
+        <button className={active === "map" ? "nav-link nav-link--active" : "nav-link"} type="button" onClick={onMap}>
+          <MapTrifold size={19} weight="light" />
+          <span>中国地图</span>
+        </button>
+        {onPages ? (
+          <button className={active === "pages" ? "nav-link nav-link--active" : "nav-link"} type="button" onClick={onPages}>
+            <CaretRight size={19} weight="light" />
+            <span>翻开各省</span>
+          </button>
+        ) : null}
+        <button className="nav-link" type="button" onClick={onIndex}>
+          <Archive size={19} weight="light" />
+          <span>档案目录</span>
+        </button>
+        <button className="nav-link" type="button" onClick={onWrite}>
+          <Plus size={19} weight="light" />
+          <span>写下</span>
+        </button>
+      </div>
+      <div className="private-label">
+        <span>本地私人档案</span>
+        <small>{new Date().toLocaleDateString("zh-CN")}</small>
+      </div>
+    </nav>
+  );
+}
+
+function DeleteAsk({
+  memory,
+  onKeep,
+  onDrop,
+}: {
+  memory: Memory;
+  onKeep: () => void;
+  onDrop: () => void;
+}) {
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={onKeep}>
+      <section className="confirm-dialog" role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
+        <p className="eyebrow">从纸上拿掉</p>
+        <h2>{memory.city || memory.title || "这一页"}</h2>
+        <p>拿掉以后，这一页不会再出现。示例也会真正走开。</p>
+        <footer className="dialog-actions">
+          <button className="secondary-button" type="button" onClick={onKeep}>
+            留着
+          </button>
+          <button className="danger-button" type="button" onClick={onDrop}>
+            拿掉
+          </button>
+        </footer>
+      </section>
+    </div>
+  );
+}
+
 function CoverGate({
+  fading,
   onEnter,
   rootRef,
 }: {
+  fading?: boolean;
   onEnter: () => void;
   rootRef: { current: HTMLDivElement | null };
 }) {
   return (
-    <div ref={rootRef} className="cover-gate">
+    <div ref={rootRef} className={fading ? "cover-gate is-leaving" : "cover-gate"}>
       <div
         className="cover-gate__hit"
         role="button"
@@ -104,13 +197,11 @@ function CoverWait({
   ready,
   progress,
   onContinue,
-  preloads,
 }: {
   lit?: boolean;
   ready: boolean;
   progress: number;
   onContinue: () => void;
-  preloads: string[];
 }) {
   return (
     <div className={lit ? "cover-wait is-on" : "cover-wait"}>
@@ -124,18 +215,22 @@ function CoverWait({
           <li>近了，再走进去。</li>
         </ol>
         <div className="cover-wait__track" aria-hidden="true">
-          <i className="cover-wait__bar" style={{ transform: `scaleX(${Math.min(progress, 100) / 100})` }} />
+          <i
+            className="cover-wait__bar"
+            style={
+              progress > 20
+                ? { transform: `scaleX(${Math.min(progress, 100) / 100})` }
+                : undefined
+            }
+          />
         </div>
-        {ready && (
-          <button className="cover-wait__go" type="button" onClick={onContinue}>
+        {ready ? (
+          <button className="cover-wait__go is-ready" type="button" onClick={onContinue}>
             启程
           </button>
+        ) : (
+          <span className="cover-wait__hold" aria-hidden="true" />
         )}
-      </div>
-      <div className="preload-hide" aria-hidden="true">
-        {preloads.map((src) => (
-          <img key={src} src={src} alt="" />
-        ))}
       </div>
     </div>
   );
@@ -159,10 +254,11 @@ export function TravelArchiveApp() {
   const [editorMemory, setEditorMemory] = useState<Memory | MemoryDraft | undefined>(undefined);
   const [editorOpen, setEditorOpen] = useState(false);
   const [indexOpen, setIndexOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<Memory | null>(null);
   const [gate, setGate] = useState<"cover" | "wait" | "map" | "open">(() => {
     try {
       const saved = sessionStorage.getItem("atlas.gate");
-      if (saved === "wait" || saved === "map" || saved === "open") return saved;
+      if (saved === "map" || saved === "open") return saved;
     } catch {
       /* ignore */
     }
@@ -179,8 +275,10 @@ export function TravelArchiveApp() {
   const [leaving, setLeaving] = useState(false);
   const [slide, setSlide] = useState(0);
   const [held, setHeld] = useState(false);
+  const [coverFading, setCoverFading] = useState(false);
   const [warmed, setWarmed] = useState(false);
   const [waitProgress, setWaitProgress] = useState(0);
+  const [preheat, setPreheat] = useState(false);
   const [titleOn, setTitleOn] = useState(true);
   const [shownName, setShownName] = useState("");
   const [shownTone, setShownTone] = useState("");
@@ -254,6 +352,7 @@ export function TravelArchiveApp() {
   }, [examplesHidden]);
 
   useEffect(() => {
+    if (gate === "wait") return;
     try {
       sessionStorage.setItem("atlas.gate", gate);
     } catch {
@@ -397,60 +496,94 @@ export function TravelArchiveApp() {
   const enterBook = useCallback(() => {
     if (enteringRef.current) return;
     enteringRef.current = true;
+    setWaitProgress(20);
+    setWarmed(false);
+    setCoverFading(true);
     setGate("wait");
+    window.setTimeout(() => setCoverFading(false), 4200);
   }, []);
 
   const continueToMap = () => {
-    wantMapRef.current = true;
-    if (warmed) setGate("map");
+    if (!warmed) return;
+    setGate("map");
   };
 
   useEffect(() => {
     if (gate !== "wait") return undefined;
     let cancelled = false;
     let loaded = false;
+    setWarmed(false);
+    setWaitProgress((value) => Math.max(20, value));
     const start = Date.now();
-    const min = 5600;
+    const min = 7200;
     const names = rooms.map((room) => room.shortName).join("");
-    void Promise.all([
-      document.fonts.ready.catch(() => undefined),
-      document.fonts
-        .load('500 72px "Noto Serif SC"', `${names}人生地图纸正在展开走进去翻过去启程远看一整张`)
-        .catch(() => undefined),
-      decodeSrc(rooms[0]?.src || ""),
-      decodeSrc(rooms[1]?.src || ""),
-      decodeSrc(rooms[2]?.src || ""),
-      import("./life-map"),
-      fetch("/geography/china-provinces.geojson"),
-    ]).then(() => {
-      loaded = true;
-      rooms.slice(3).forEach((room) => {
-        void decodeSrc(room.src);
-      });
-    });
+
     const tick = window.setInterval(() => {
       if (cancelled) return;
       const elapsed = Date.now() - start;
-      if (elapsed >= 8000) {
-        setWaitProgress(100);
-        setWarmed(true);
-        window.clearInterval(tick);
-        if (wantMapRef.current) setGate("map");
-        return;
-      }
+      if (elapsed >= 18000) loaded = true;
       if (!loaded) {
-        setWaitProgress(Math.min(90, (elapsed / min) * 90));
+        setWaitProgress(Math.max(20, Math.min(92, 20 + (elapsed / min) * 72)));
         return;
       }
       if (elapsed >= min) {
         setWaitProgress(100);
         setWarmed(true);
         window.clearInterval(tick);
-        if (wantMapRef.current) setGate("map");
         return;
       }
-      setWaitProgress((elapsed / min) * 100);
-    }, 50);
+      setWaitProgress(Math.max(20, (elapsed / min) * 100));
+    }, 80);
+
+    const yieldPaint = () =>
+      new Promise<void>((resolve) => {
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            window.setTimeout(resolve, 48);
+          });
+        });
+      });
+
+    const warm = async () => {
+      await yieldPaint();
+      if (cancelled) return;
+      await Promise.all([
+        document.fonts.ready.catch(() => undefined),
+        document.fonts
+          .load('500 72px "Noto Serif SC"', `${names}人生地图纸正在展开走进去翻过去启程远看一整张`)
+          .catch(() => undefined),
+        decodeSrc(rooms[0]?.src || ""),
+        decodeSrc(rooms[1]?.src || ""),
+        decodeSrc(rooms[2]?.src || ""),
+      ]);
+      await yieldPaint();
+      if (cancelled) return;
+      await Promise.all([import("./life-map"), import("./client-life-map")]);
+      const raw = await fetch("/geography/china-provinces.geojson")
+        .then((res) => res.text())
+        .catch(() => "");
+      await new Promise((resolve) => window.setTimeout(resolve, 1600));
+      if (cancelled) return;
+      if (raw) {
+        try {
+          JSON.parse(raw);
+        } catch {
+          /* ignore */
+        }
+      }
+      await yieldPaint();
+      if (cancelled) return;
+      setPreheat(true);
+      await new Promise((resolve) => window.setTimeout(resolve, 720));
+      if (cancelled) return;
+      loaded = true;
+      rooms.slice(3).forEach((room) => {
+        void decodeSrc(room.src);
+      });
+    };
+
+    void warm();
+
     return () => {
       cancelled = true;
       window.clearInterval(tick);
@@ -529,12 +662,22 @@ export function TravelArchiveApp() {
     enterProvince(placeFromMemory(saved), saved.id, true);
   };
   const deleteMemory = async (id: string) => {
-    if (!window.confirm("确定删除这段记忆吗？删除后无法恢复。")) return;
-    await memoryRepository.remove(id);
-    await refreshMemories();
-    setEditorOpen(false);
-    setArchiveOpen(false);
-    setToast("这段记忆已删除");
+    try {
+      await memoryRepository.remove(id);
+      await refreshMemories();
+      setEditorOpen(false);
+      setArchiveOpen(false);
+      setPendingDelete(null);
+      setIndexOpen(false);
+      setToast("这一页已经从纸上拿掉");
+    } catch {
+      setToast("这一页没能拿掉，请再试一次");
+    }
+  };
+  const requestDelete = (id: string) => {
+    const memory = memories.find((item) => item.id === id);
+    if (!memory) return;
+    setPendingDelete(memory);
   };
   const openMemoryFromIndex = (id: string) => {
     const memory = visibleMemories.find((item) => item.id === id);
@@ -545,37 +688,44 @@ export function TravelArchiveApp() {
 
   if (loading) return <main className="loading-screen">正在打开你的旅行档案…</main>;
 
-  const showMap = gate === "wait" || gate === "map";
-
   return (
     <>
-      {gate === "cover" && <CoverGate onEnter={enterBook} rootRef={coverRef} />}
-      {(gate === "cover" || gate === "wait") && (
-        <CoverWait
-          lit={gate === "wait"}
-          ready={warmed}
-          progress={waitProgress}
-          onContinue={continueToMap}
-          preloads={rooms.slice(0, 3).map((room) => room.src)}
-        />
+      {(gate === "cover" || gate === "wait" || coverFading) && (
+        <CoverGate fading={gate !== "cover" || coverFading} onEnter={enterBook} rootRef={coverRef} />
       )}
-      {showMap && (
-        <div className={gate === "wait" ? "atlas-map-overlay is-warming" : "atlas-map-overlay"} role="dialog" aria-modal="true" aria-label="中国地图">
-          <div className="atlas-map-page atlas-map-page--plate">
-            <div className="atlas-map-canvas atlas-map-canvas--plate">
-              <Suspense fallback={<div className="life-map" aria-hidden="true" />}>
-                <ClientLifeMap
-                  memories={visibleMemories}
-                  selectedMemory={null}
-                  onSelectMemory={() => {}}
-                  onSelectProvince={(place) => stayOnCarousel(place.shortName)}
-                  layoutKey="map-overlay"
-                />
-              </Suspense>
-            </div>
+      {(gate === "cover" || gate === "wait" || coverFading) && (
+        <CoverWait lit={gate === "wait" || coverFading} ready={warmed} progress={waitProgress} onContinue={continueToMap} />
+      )}
+      {(gate === "wait" || gate === "map") && (
+        <main className={gate === "map" ? "app-shell app-shell--atlas" : "atlas-warm-shell"}>
+          {gate === "map" ? (
+            <SideRail
+              active="map"
+              onMap={() => setGate("map")}
+              onPages={turnFromMap}
+              onIndex={() => setIndexOpen(true)}
+              onWrite={() => openNewMemory()}
+            />
+          ) : (
+            <span className="atlas-warm-slot" />
+          )}
+          <div className={gate === "map" ? "atlas-map-home" : "atlas-warm-map"}>
+            {(preheat || gate === "map") && (
+              <div className="atlas-map-canvas atlas-map-canvas--plate">
+                <Suspense fallback={<div className="life-map" aria-hidden="true" />}>
+                  <ClientLifeMap
+                    memories={visibleMemories}
+                    selectedMemory={null}
+                    onSelectMemory={() => {}}
+                    onSelectProvince={(place) => stayOnCarousel(place.shortName)}
+                    layoutKey={gate === "map" ? "map-home" : "map-warm"}
+                  />
+                </Suspense>
+              </div>
+            )}
             {gate === "map" && (
               <>
-                <p className="atlas-map-mark">人生地图</p>
+                <p className="atlas-map-mark">中国</p>
                 <p className="atlas-map-north" aria-hidden="true">
                   <span>▲</span>
                   北
@@ -588,38 +738,30 @@ export function TravelArchiveApp() {
                 </p>
                 <p className="atlas-map-verse">空白，也是一种去过。</p>
                 <button className="atlas-map-turn" type="button" onClick={turnFromMap}>
-                  <span>翻过去</span>
+                  <span>翻开各省</span>
                   <CaretRight size={22} weight="light" />
                 </button>
               </>
             )}
           </div>
-        </div>
+        </main>
       )}
       {gate === "open" && (
     <main className={openProvince ? "app-shell app-shell--province" : "app-shell app-shell--stage"}>
       {openProvince ? (
         <>
-          <nav className="side-rail" aria-label="主要导航">
-            <div className="wordmark">
-              <span>人生地图</span>
-              <small>TRAVEL ARCHIVE</small>
-            </div>
-            <div className="nav-links">
-              <button className="nav-link" type="button" onClick={backToMap}>
-                <MapTrifold size={19} weight="light" />
-                <span>回到主页</span>
-              </button>
-              <button className="nav-link" type="button" onClick={() => setIndexOpen(true)}>
-                <Archive size={19} weight="light" />
-                <span>档案目录</span>
-              </button>
-            </div>
-            <div className="private-label">
-              <span>本地私人档案</span>
-              <small>{new Date().toLocaleDateString("zh-CN")}</small>
-            </div>
-          </nav>
+          <SideRail
+            active="room"
+            onMap={backToMap}
+            onPages={() => {
+              setOpenProvince(null);
+              setArchiveOpen(false);
+              setLeaving(false);
+              setGate("open");
+            }}
+            onIndex={() => setIndexOpen(true)}
+            onWrite={writeInProvince}
+          />
           <ProvinceRoom
             place={openProvince}
             memories={provinceMemories}
@@ -632,6 +774,7 @@ export function TravelArchiveApp() {
             onCloseArchive={() => setArchiveOpen(false)}
             onWrite={writeInProvince}
             onEdit={openEditMemory}
+            onDelete={archiveMemory ? () => requestDelete(archiveMemory.id) : undefined}
           />
         </>
       ) : (
@@ -643,7 +786,9 @@ export function TravelArchiveApp() {
           </div>
           <p className="cover-gate__logo atlas-menu">人生地图</p>
           <button className="atlas-map-btn" type="button" onClick={openMap}>
-            MAP
+            <MapTrifold size={15} weight="light" />
+            <span>地图</span>
+            <CaretRight size={14} weight="light" />
           </button>
           <div className="atlas-hero">
             <p className={shownTone === "dusk" ? "atlas-kicker atlas-kicker--light" : "atlas-kicker"}>
@@ -694,12 +839,14 @@ export function TravelArchiveApp() {
           </button>
         </section>
       )}
+    </main>
+      )}
       {editorOpen && (
         <MemoryEditor
           initialMemory={editorMemory}
           onClose={() => setEditorOpen(false)}
           onSave={saveMemory}
-          onDelete={deleteMemory}
+          onDelete={requestDelete}
         />
       )}
       {indexOpen && (
@@ -707,14 +854,20 @@ export function TravelArchiveApp() {
           memories={visibleMemories}
           onClose={() => setIndexOpen(false)}
           onSelect={openMemoryFromIndex}
+          onDelete={requestDelete}
+        />
+      )}
+      {pendingDelete && (
+        <DeleteAsk
+          memory={pendingDelete}
+          onKeep={() => setPendingDelete(null)}
+          onDrop={() => void deleteMemory(pendingDelete.id)}
         />
       )}
       {toast && (
         <div className="toast" role="status">
           {toast}
         </div>
-      )}
-    </main>
       )}
     </>
   );

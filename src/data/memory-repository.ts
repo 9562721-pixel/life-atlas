@@ -5,7 +5,8 @@ const DB_NAME = "travelarchive-v01";
 const DB_VERSION = 1;
 const MEMORY_STORE = "memories";
 const META_STORE = "meta";
-const SEED_VERSION = 2;
+const TOMB_KEY = "travelarchive.removed";
+const SEED_VERSION = 3;
 
 /**
  * Preview adapter. The long-term home for memories is a local folder
@@ -87,13 +88,38 @@ type ArchiveDB = {
   };
   meta: {
     key: string;
-    value: boolean | number;
+    value: boolean | number | string[];
   };
 };
 
 export const SEED_MEMORIES: Memory[] = DEMO_MEMORIES;
 
 let databasePromise: Promise<IDBPDatabase<ArchiveDB>> | undefined;
+
+function tombstones(): string[] {
+  try {
+    const raw = localStorage.getItem(TOMB_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberTomb(id: string) {
+  const next = [...new Set([...tombstones(), id])];
+  try {
+    localStorage.setItem(TOMB_KEY, JSON.stringify(next));
+  } catch {
+    /* ignore quota */
+  }
+  return next;
+}
+
+async function loadTombs(database: IDBPDatabase<ArchiveDB>) {
+  const stored = (await database.get(META_STORE, "removed-ids")) as string[] | undefined;
+  return [...new Set([...(stored || []), ...tombstones()])];
+}
 
 function getDatabase() {
   if (!databasePromise) {
@@ -113,11 +139,13 @@ function getDatabase() {
 
 async function ensureDemoData() {
   const database = await getDatabase();
+  const gone = new Set(await loadTombs(database));
   const seedVersion = await database.get(META_STORE, "seed-version");
   if (seedVersion === SEED_VERSION) return;
   const transaction = database.transaction([MEMORY_STORE, META_STORE], "readwrite");
   const store = transaction.objectStore(MEMORY_STORE);
   for (const memory of DEMO_MEMORIES) {
+    if (gone.has(memory.id)) continue;
     const existing = await store.get(memory.id);
     if (!existing || existing.isExample) {
       await store.put(memory);
@@ -135,7 +163,7 @@ function asList(value: unknown): string[] {
 function normalizeMemory(input: MemoryDraft): Memory {
   const now = new Date().toISOString();
   return {
-    id: input.id || `memory-${crypto.randomUUID()}`,
+    id: input.id || `memory-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 10)}`,
     city: input.city.trim(),
     province: (input.province ?? "").trim(),
     country: input.country?.trim() || "中国",
@@ -162,9 +190,16 @@ export const memoryRepository = {
   async list(): Promise<Memory[]> {
     await ensureDemoData();
     const database = await getDatabase();
-    return (await database.getAll(MEMORY_STORE)).sort((a, b) =>
-      (a.date || "").localeCompare(b.date || ""),
-    );
+    const gone = new Set(await loadTombs(database));
+    const rows = await database.getAll(MEMORY_STORE);
+    for (const id of gone) {
+      if (rows.some((row) => row.id === id)) {
+        await database.delete(MEMORY_STORE, id);
+      }
+    }
+    return rows
+      .filter((row) => !gone.has(row.id))
+      .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
   },
   async save(memory: MemoryDraft): Promise<Memory> {
     const database = await getDatabase();
@@ -174,6 +209,14 @@ export const memoryRepository = {
   },
   async remove(id: string): Promise<void> {
     const database = await getDatabase();
-    await database.delete(MEMORY_STORE, id);
+    const tombs = rememberTomb(id);
+    const transaction = database.transaction([MEMORY_STORE, META_STORE], "readwrite");
+    await transaction.objectStore(MEMORY_STORE).delete(id);
+    await transaction.objectStore(META_STORE).put(tombs, "removed-ids");
+    await transaction.done;
+    const still = await database.get(MEMORY_STORE, id);
+    if (still) {
+      await database.delete(MEMORY_STORE, id);
+    }
   },
 };
