@@ -5,6 +5,7 @@ import type { Layer, LatLngBounds, LeafletMouseEvent, PathOptions } from "leafle
 import { DomEvent } from "leaflet";
 import type { Memory } from "@/data/types";
 import { shortProvinceName, type ProvincePlace } from "@/data/place";
+import type { VisualSkin } from "./visual-skin";
 
 type ProvinceProperties = {
   name?: string;
@@ -18,6 +19,7 @@ export type LifeMapProps = {
   layoutKey: string;
   focus?: string | null;
   onFocusEnd?: () => void;
+  visualSkin?: VisualSkin;
 };
 
 const LABEL_OFFSET: Record<string, [number, number]> = {
@@ -31,13 +33,7 @@ const LABEL_OFFSET: Record<string, [number, number]> = {
   宁夏: [0, 4],
 };
 
-function FlyToFocus({
-  focus,
-  onFocusEnd,
-}: {
-  focus: string | null;
-  onFocusEnd?: () => void;
-}) {
+function FlyToFocus({ focus, onFocusEnd }: { focus: string | null; onFocusEnd?: () => void }) {
   const map = useMap();
   const ended = useRef(onFocusEnd);
   ended.current = onFocusEnd;
@@ -107,7 +103,44 @@ function AtlasPanes() {
   return null;
 }
 
-function provinceStyleFor(visited: boolean, selected: boolean): PathOptions {
+function provinceStyleFor(
+  visited: boolean,
+  selected: boolean,
+  visualSkin: VisualSkin = "realist",
+): PathOptions {
+  if (visualSkin === "archive") {
+    if (selected) {
+      return {
+        color: "#7c362c",
+        weight: 1.55,
+        opacity: 0.96,
+        fillColor: "#a84938",
+        fillOpacity: 0.2,
+        lineCap: "round",
+        lineJoin: "round",
+      };
+    }
+    if (visited) {
+      return {
+        color: "#806453",
+        weight: 1.05,
+        opacity: 0.82,
+        fillColor: "#a84938",
+        fillOpacity: 0.12,
+        lineCap: "round",
+        lineJoin: "round",
+      };
+    }
+    return {
+      color: "#8f8374",
+      weight: 0.78,
+      opacity: 0.52,
+      fillColor: "#e7dcc8",
+      fillOpacity: 0.06,
+      lineCap: "round",
+      lineJoin: "round",
+    };
+  }
   if (selected) {
     return {
       color: "#7a3a28",
@@ -151,6 +184,7 @@ export function LifeMap({
   layoutKey,
   focus = null,
   onFocusEnd,
+  visualSkin = "realist",
 }: LifeMapProps) {
   const [geography, setGeography] = useState<FeatureCollection | null>(null);
   const [hovered, setHovered] = useState<{ shortName: string; visited: boolean } | null>(null);
@@ -173,11 +207,15 @@ export function LifeMap({
       (item.date || item.updatedAt) > (latest.date || latest.updatedAt) ? item : latest,
     );
   }, [memories]);
-  const geographyKey = `${[...visitedProvinces].sort().join("|")}|${selectedProvince}`;
+  const geographyKey = `${visualSkin}|${[...visitedProvinces].sort().join("|")}|${selectedProvince}`;
 
   const provinceStyle = (feature?: Feature<Geometry, ProvinceProperties>) => {
     const shortName = shortProvinceName(feature?.properties?.name || "");
-    return provinceStyleFor(visitedProvinces.has(shortName), shortName === selectedProvince);
+    return provinceStyleFor(
+      visitedProvinces.has(shortName),
+      shortName === selectedProvince,
+      visualSkin,
+    );
   };
 
   return (
@@ -206,7 +244,8 @@ export function LifeMap({
               const shortName = shortProvinceName(name);
               const visited = visitedProvinces.has(shortName);
               const bounds = layer.getBounds();
-              const span = (bounds.getEast() - bounds.getWest()) * (bounds.getNorth() - bounds.getSouth());
+              const span =
+                (bounds.getEast() - bounds.getWest()) * (bounds.getNorth() - bounds.getSouth());
               const center = bounds.getCenter();
               const offset = LABEL_OFFSET[shortName];
               layer.bindTooltip(shortName, {
@@ -226,16 +265,25 @@ export function LifeMap({
               layer.on("mouseover", () => {
                 const isSelected = shortName === selectedProvince;
                 layer.setStyle({
-                  ...provinceStyleFor(visited, isSelected),
-                  fillColor: "#c45c48",
-                  fillOpacity: visited || isSelected ? 0.42 : 0.18,
+                  ...provinceStyleFor(visited, isSelected, visualSkin),
+                  fillColor: visualSkin === "archive" ? "#a84938" : "#c45c48",
+                  fillOpacity:
+                    visualSkin === "archive"
+                      ? visited || isSelected
+                        ? 0.24
+                        : 0.1
+                      : visited || isSelected
+                        ? 0.42
+                        : 0.18,
                   opacity: 1,
                   weight: visited ? 1.6 : 1.25,
                 });
                 setHovered({ shortName, visited });
               });
               layer.on("mouseout", () => {
-                layer.setStyle(provinceStyleFor(visited, shortName === selectedProvince));
+                layer.setStyle(
+                  provinceStyleFor(visited, shortName === selectedProvince, visualSkin),
+                );
                 setHovered((current) => (current?.shortName === shortName ? null : current));
               });
               layer.on("click", () => {
@@ -256,9 +304,9 @@ export function LifeMap({
             center={[lastStay.lat, lastStay.lng]}
             radius={7}
             pathOptions={{
-              color: "#f4efe4",
+              color: visualSkin === "archive" ? "#eadfcb" : "#f4efe4",
               weight: 2,
-              fillColor: "#c35436",
+              fillColor: visualSkin === "archive" ? "#9d3e32" : "#c35436",
               fillOpacity: 1,
             }}
             eventHandlers={{

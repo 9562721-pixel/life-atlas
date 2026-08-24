@@ -5,6 +5,7 @@ import { RetrospectionEditor } from "./retrospection-editor";
 import { ProvinceRoom } from "./province-room";
 import { TransitionDirector } from "./transition-director";
 import { useTransitionDirector } from "./use-transition-director";
+import { readVisualSkin, type VisualSkin } from "./visual-skin";
 import { memoryRepository, SEED_MEMORIES } from "@/data/memory-repository";
 import type { Memory, MemoryDraft } from "@/data/types";
 import { shortProvinceName, provincePlace, type ProvincePlace } from "@/data/place";
@@ -118,8 +119,14 @@ function SideRail({
   return (
     <nav className="side-rail" aria-label="主要导航">
       <div className="wordmark">
-        <span>人生地图</span>
-        <small>TRAVEL ARCHIVE</small>
+        <span className="wordmark__default">人生地图</span>
+        <small className="wordmark__default">TRAVEL ARCHIVE</small>
+        <span className="wordmark__archive" aria-hidden="true">
+          目录
+        </span>
+        <small className="wordmark__archive" aria-hidden="true">
+          INDEX
+        </small>
       </div>
       <div className="nav-links">
         <button
@@ -153,6 +160,38 @@ function SideRail({
         <span>本地私人档案</span>
         <small>{new Date().toLocaleDateString("zh-CN")}</small>
       </div>
+    </nav>
+  );
+}
+
+function SkinSwitcher({
+  skin,
+  context,
+  onChange,
+}: {
+  skin: VisualSkin;
+  context: "cover" | "map";
+  onChange: (skin: VisualSkin) => void;
+}) {
+  return (
+    <nav className={`skin-switcher skin-switcher--${context}`} aria-label="视觉皮肤">
+      <button
+        className={skin === "archive" ? "is-active" : undefined}
+        type="button"
+        aria-pressed={skin === "archive"}
+        onClick={() => onChange("archive")}
+      >
+        纸本
+      </button>
+      <i aria-hidden="true" />
+      <button
+        className={skin === "realist" ? "is-active" : undefined}
+        type="button"
+        aria-pressed={skin === "realist"}
+        onClick={() => onChange("realist")}
+      >
+        写实
+      </button>
     </nav>
   );
 }
@@ -259,12 +298,34 @@ function CoverGate({
           }
         }}
       >
-        <p className="cover-gate__logo">人生地图</p>
-        <div className="cover-gate__epigraph">
-          <p>纸还合着。</p>
-          <p>你要自己掀开。</p>
+        <i className="archive-light archive-light--cover" aria-hidden="true" />
+        <div className="cover-gate__brand">
+          <p className="cover-gate__logo">人生地图</p>
+          <small>LIFE ATLAS · 私人记忆档案</small>
         </div>
-        <span className="cover-gate__enter">进入</span>
+        <p className="cover-gate__folio cover-gate__folio--left" aria-hidden="true">
+          目<br />录
+        </p>
+        <p className="cover-gate__folio cover-gate__folio--right" aria-hidden="true">
+          地<br />图
+        </p>
+        <div className="cover-gate__epigraph">
+          <p>有些地方离开以后，</p>
+          <p>才开始在记忆里慢慢显影。</p>
+        </div>
+        <span className="cover-gate__enter">
+          翻开
+          <b aria-hidden="true">↓</b>
+        </span>
+        <div className="cover-gate__registry" aria-hidden="true">
+          <span>LIFE ARCHIVE</span>
+          <small>纸还合着，你要自己掀开。</small>
+        </div>
+        <figure className="cover-gate__photo" aria-hidden="true">
+          <span>07</span>
+          <img src="/assets/rinko-beijing.jpg" alt="" />
+          <figcaption>北京 · 雨后</figcaption>
+        </figure>
       </div>
     </div>
   );
@@ -371,6 +432,7 @@ export function TravelArchiveApp() {
   const [shownTone, setShownTone] = useState("");
   const [mapFocus, setMapFocus] = useState<string | null>(null);
   const [worldChange, setWorldChange] = useState<Memory | null>(null);
+  const [visualSkin, setVisualSkin] = useState<VisualSkin>(readVisualSkin);
 
   const hasPersonalMemories = memories.some((memory) => !memory.isExample);
   const visibleMemories = useMemo(() => {
@@ -442,6 +504,18 @@ export function TravelArchiveApp() {
   useEffect(() => {
     localStorage.setItem("travelarchive.examples.hidden", String(examplesHidden));
   }, [examplesHidden]);
+
+  useEffect(() => {
+    document.documentElement.dataset.visualSkin = visualSkin;
+    try {
+      localStorage.setItem("life-atlas.visual-skin", visualSkin);
+    } catch {
+      /* ignore */
+    }
+    return () => {
+      delete document.documentElement.dataset.visualSkin;
+    };
+  }, [visualSkin]);
 
   useEffect(() => {
     if (gate === "wait") return;
@@ -847,6 +921,13 @@ export function TravelArchiveApp() {
 
   return (
     <>
+      {(gate === "cover" || gate === "wait" || gate === "map") && (
+        <SkinSwitcher
+          skin={visualSkin}
+          context={gate === "map" ? "map" : "cover"}
+          onChange={setVisualSkin}
+        />
+      )}
       {(gate === "cover" || gate === "wait" || coverFading) && (
         <CoverGate
           fading={gate !== "cover" || coverFading}
@@ -887,12 +968,22 @@ export function TravelArchiveApp() {
                     layoutKey={gate === "map" ? "map-home" : "map-warm"}
                     focus={gate === "map" ? mapFocus : null}
                     onFocusEnd={() => setMapFocus(null)}
+                    visualSkin={visualSkin}
                   />
                 </Suspense>
               </div>
             )}
             {gate === "map" && (
               <>
+                <div className="atlas-map-brand" aria-hidden="true">
+                  <strong>人生地图</strong>
+                  <span>LIFE ATLAS · 人生目录</span>
+                </div>
+                <div className="atlas-map-intro">
+                  <p>人生目录</p>
+                  <span>地点只是入口，留下的是时间。</span>
+                </div>
+                <i className="archive-light archive-light--map" aria-hidden="true" />
                 <p className="atlas-map-mark">中国</p>
                 <p className="atlas-map-north" aria-hidden="true">
                   <span>▲</span>北
@@ -908,6 +999,19 @@ export function TravelArchiveApp() {
                   <span>翻开各省</span>
                   <CaretRight size={22} weight="light" />
                 </button>
+                <nav className="atlas-map-index" aria-label="省份目录">
+                  {rooms.map((room, index) => (
+                    <button
+                      key={room.shortName}
+                      className={writtenNames.has(room.shortName) ? "is-lit" : undefined}
+                      type="button"
+                      onClick={() => stayOnCarousel(room.shortName)}
+                    >
+                      <small>{String(index + 1).padStart(2, "0")}</small>
+                      <span>{room.shortName}</span>
+                    </button>
+                  ))}
+                </nav>
                 {worldChange ? (
                   <WorldChange
                     memory={worldChange}
