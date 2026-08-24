@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CircleMarker, GeoJSON, MapContainer, useMap } from "react-leaflet";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import type { Layer, LatLngBounds, LeafletMouseEvent, PathOptions } from "leaflet";
-import { DomEvent } from "leaflet";
+import { DomEvent, geoJSON as createGeoJSONLayer } from "leaflet";
 import type { Memory } from "@/data/types";
 import { shortProvinceName, type ProvincePlace } from "@/data/place";
 import type { VisualSkin } from "./visual-skin";
@@ -72,6 +72,40 @@ function MapInvalidate({ layoutKey }: { layoutKey: string }) {
       window.clearTimeout(timer);
     };
   }, [map, layoutKey]);
+  return null;
+}
+
+function FitGeography({
+  geography,
+  layoutKey,
+}: {
+  geography: FeatureCollection | null;
+  layoutKey: string;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!geography) return undefined;
+    const bounds = createGeoJSONLayer(geography).getBounds();
+    const fit = () => {
+      map.invalidateSize({ animate: false });
+      map.fitBounds(bounds, {
+        animate: false,
+        paddingTopLeft: [42, 42],
+        paddingBottomRight: [42, 42],
+        maxZoom: 4,
+      });
+    };
+    fit();
+    const observer = new ResizeObserver(() => window.requestAnimationFrame(fit));
+    observer.observe(map.getContainer());
+    const timer = window.setTimeout(fit, 260);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+    };
+  }, [geography, layoutKey, map]);
+
   return null;
 }
 
@@ -223,6 +257,7 @@ export function LifeMap({
       <MapContainer
         center={[35.2, 104.2]}
         zoom={4}
+        zoomSnap={0.25}
         minZoom={3}
         maxZoom={8}
         zoomControl={false}
@@ -232,6 +267,7 @@ export function LifeMap({
       >
         <AtlasPanes />
         <FlyToFocus focus={focus} onFocusEnd={onFocusEnd} />
+        <FitGeography geography={geography} layoutKey={layoutKey} />
         {geography && (
           <GeoJSON
             key={geographyKey}

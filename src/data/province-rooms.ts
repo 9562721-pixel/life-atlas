@@ -207,7 +207,7 @@ const ROOMS: Record<string, ProvinceRoomSpec> = {
   福建: {
     shortName: "福建",
     school: "ghirri",
-    tone: "day",
+    tone: "dusk",
     wash: "#8cb0a8",
     ink: "#273634",
     muted: "#547068",
@@ -219,7 +219,7 @@ const ROOMS: Record<string, ProvinceRoomSpec> = {
   江西: {
     shortName: "江西",
     school: "ghirri",
-    tone: "day",
+    tone: "dusk",
     wash: "#c6d0c2",
     ink: "#30382c",
     muted: "#5c6858",
@@ -375,7 +375,7 @@ const ROOMS: Record<string, ProvinceRoomSpec> = {
   陕西: {
     shortName: "陕西",
     school: "ghirri",
-    tone: "day",
+    tone: "dusk",
     wash: "#c4a07c",
     ink: "#3a2e26",
     muted: "#6e5848",
@@ -387,7 +387,7 @@ const ROOMS: Record<string, ProvinceRoomSpec> = {
   甘肃: {
     shortName: "甘肃",
     school: "ghirri",
-    tone: "day",
+    tone: "dusk",
     wash: "#c8b08c",
     ink: "#382e26",
     muted: "#6c5c4c",
@@ -487,7 +487,11 @@ export function allProvinceRooms(): ProvinceRoomSpec[] {
   return Object.values(ROOMS);
 }
 
-export function provinceRoom(place: { city?: string; province?: string; shortName?: string }): ProvinceRoomSpec {
+export function provinceRoom(place: {
+  city?: string;
+  province?: string;
+  shortName?: string;
+}): ProvinceRoomSpec {
   const shortName = place.shortName || shortProvinceName(place.province || place.city || "");
   const room = ROOMS[shortName];
   if (room) return room;

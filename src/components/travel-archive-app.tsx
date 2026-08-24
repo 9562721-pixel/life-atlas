@@ -164,35 +164,98 @@ function SideRail({
   );
 }
 
-function SkinSwitcher({
+function SkinEditionControl({ skin, onOpen }: { skin: VisualSkin; onOpen: () => void }) {
+  const edition = skin === "archive" ? "01" : "02";
+  const name = skin === "archive" ? "纸本叙事" : "写实影像";
+  return (
+    <button className="skin-edition-control" type="button" onClick={onOpen}>
+      <small>装帧 {edition}</small>
+      <span>{name}</span>
+      <b>翻到装帧页</b>
+    </button>
+  );
+}
+
+function SkinEditionSheet({
   skin,
-  context,
-  onChange,
+  onClose,
+  onSelect,
 }: {
   skin: VisualSkin;
-  context: "cover" | "map";
-  onChange: (skin: VisualSkin) => void;
+  onClose: () => void;
+  onSelect: (skin: VisualSkin) => void;
 }) {
+  const sheetRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const background = Array.from(
+      document.querySelectorAll<HTMLElement>(".cover-gate, .cover-wait, .skin-edition-control"),
+    );
+    background.forEach((element) => element.setAttribute("inert", ""));
+    sheetRef.current?.focus();
+
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      window.removeEventListener("keydown", closeOnEscape);
+      background.forEach((element) => element.removeAttribute("inert"));
+      window.requestAnimationFrame(() => {
+        document.querySelector<HTMLButtonElement>(".skin-edition-control")?.focus();
+      });
+    };
+  }, [onClose]);
+
   return (
-    <nav className={`skin-switcher skin-switcher--${context}`} aria-label="视觉皮肤">
-      <button
-        className={skin === "archive" ? "is-active" : undefined}
-        type="button"
-        aria-pressed={skin === "archive"}
-        onClick={() => onChange("archive")}
+    <div className="skin-edition-backdrop" role="presentation" onMouseDown={onClose}>
+      <section
+        ref={sheetRef}
+        className="skin-edition-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="skin-edition-title"
+        tabIndex={-1}
+        onMouseDown={(event) => event.stopPropagation()}
       >
-        纸本
-      </button>
-      <i aria-hidden="true" />
-      <button
-        className={skin === "realist" ? "is-active" : undefined}
-        type="button"
-        aria-pressed={skin === "realist"}
-        onClick={() => onChange("realist")}
-      >
-        写实
-      </button>
-    </nav>
+        <header className="skin-edition-sheet__header">
+          <div>
+            <small>THE WAY IN</small>
+            <h2 id="skin-edition-title">选择这一次如何打开</h2>
+          </div>
+          <button type="button" onClick={onClose} aria-label="合上装帧页">
+            <X size={20} weight="light" />
+          </button>
+        </header>
+        <div className="skin-edition-sheet__options">
+          <button
+            className="skin-edition-card skin-edition-card--archive"
+            type="button"
+            aria-pressed={skin === "archive"}
+            onClick={() => onSelect("archive")}
+          >
+            <small>EDITION 01</small>
+            <strong>纸本叙事</strong>
+            <p>照片退后，让故事和时间先显影。</p>
+            <span>{skin === "archive" ? "当前装帧" : "以此重新打开"}</span>
+          </button>
+          <button
+            className="skin-edition-card skin-edition-card--realist"
+            type="button"
+            aria-pressed={skin === "realist"}
+            onClick={() => onSelect("realist")}
+          >
+            <small>EDITION 02</small>
+            <strong>写实影像</strong>
+            <p>照片向前，从一处真实的光线走进去。</p>
+            <span>{skin === "realist" ? "当前装帧" : "以此重新打开"}</span>
+          </button>
+        </div>
+        <p className="skin-edition-sheet__note">
+          更换装帧后，这本档案会合上，你需要从扉页重新进入。
+        </p>
+      </section>
+    </div>
   );
 }
 
@@ -321,11 +384,6 @@ function CoverGate({
           <span>LIFE ARCHIVE</span>
           <small>纸还合着，你要自己掀开。</small>
         </div>
-        <figure className="cover-gate__photo" aria-hidden="true">
-          <span>07</span>
-          <img src="/assets/rinko-beijing.jpg" alt="" />
-          <figcaption>北京 · 雨后</figcaption>
-        </figure>
       </div>
     </div>
   );
@@ -433,6 +491,7 @@ export function TravelArchiveApp() {
   const [mapFocus, setMapFocus] = useState<string | null>(null);
   const [worldChange, setWorldChange] = useState<Memory | null>(null);
   const [visualSkin, setVisualSkin] = useState<VisualSkin>(readVisualSkin);
+  const [skinEditionOpen, setSkinEditionOpen] = useState(false);
 
   const hasPersonalMemories = memories.some((memory) => !memory.isExample);
   const visibleMemories = useMemo(() => {
@@ -683,6 +742,26 @@ export function TravelArchiveApp() {
     directTransition("dissolve", () => setGate("map"));
   };
 
+  const chooseVisualSkin = (nextSkin: VisualSkin) => {
+    if (nextSkin === visualSkin) {
+      setSkinEditionOpen(false);
+      return;
+    }
+    directTransition("paper", () => {
+      setVisualSkin(nextSkin);
+      setSkinEditionOpen(false);
+      enteringRef.current = false;
+      delete document.documentElement.dataset.entered;
+      setCoverFading(false);
+      setWarmed(false);
+      setWaitProgress(0);
+      setPreheat(false);
+      setOpenProvince(null);
+      setArchiveOpen(false);
+      setGate("cover");
+    });
+  };
+
   useEffect(() => {
     if (gate !== "wait") return undefined;
     let cancelled = false;
@@ -921,11 +1000,14 @@ export function TravelArchiveApp() {
 
   return (
     <>
-      {(gate === "cover" || gate === "wait" || gate === "map") && (
-        <SkinSwitcher
+      {gate === "cover" && (
+        <SkinEditionControl skin={visualSkin} onOpen={() => setSkinEditionOpen(true)} />
+      )}
+      {skinEditionOpen && (
+        <SkinEditionSheet
           skin={visualSkin}
-          context={gate === "map" ? "map" : "cover"}
-          onChange={setVisualSkin}
+          onClose={() => setSkinEditionOpen(false)}
+          onSelect={chooseVisualSkin}
         />
       )}
       {(gate === "cover" || gate === "wait" || coverFading) && (

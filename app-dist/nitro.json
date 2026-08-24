@@ -1,0 +1,17 @@
+{
+  "date": "2026-08-24T17:33:19.917Z",
+  "preset": "nitro-prerender",
+  "framework": {
+    "name": "nitro",
+    "version": "3.0.260610-beta"
+  },
+  "versions": {
+    "nitro": "3.0.260610-beta"
+  },
+  "serverEntry": "../node_modules/.nitro/prerender/index.mjs",
+  "publicDir": "public",
+  "commands": {
+    "preview": "npx serve ./public"
+  },
+  "config": {}
+}
