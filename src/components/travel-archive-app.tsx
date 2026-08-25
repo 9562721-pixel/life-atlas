@@ -1224,8 +1224,8 @@ export function TravelArchiveApp() {
         <main className="onboarding-entry-stage" aria-label="第一次填写引导">
           <div>
             <p className="eyebrow">第一次打开 · 02</p>
-            <strong>一次看懂如何留下回忆</strong>
-            <span>示例不会自动保存，最后仍由你决定。</span>
+            <strong>先按自己的方式写完一页</strong>
+            <span>地方、画面和一句话就够了；AI 整理放在表单后面，想尝鲜再用。</span>
           </div>
           <MemoryEditor
             tutorial

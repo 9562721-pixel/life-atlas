@@ -85,7 +85,6 @@ export function MemoryEditor({
   const [aiResult, setAiResult] = useState("");
   const [aiError, setAiError] = useState("");
   const [promptCopied, setPromptCopied] = useState(false);
-  const [aiProvider, setAiProvider] = useState<"豆包" | "元宝">("豆包");
   const isEditing = Boolean(initialMemory?.id);
 
   useEffect(() => {
@@ -168,11 +167,6 @@ export function MemoryEditor({
     }
   };
 
-  const importTutorialExample = () => {
-    setAiResult(TUTORIAL_AI_RESULT);
-    importAiResult(TUTORIAL_AI_RESULT);
-  };
-
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
       <section
@@ -200,94 +194,11 @@ export function MemoryEditor({
           </button>
         </header>
         <form className="memory-form" onSubmit={handleSubmit}>
-          {!isEditing && (
-            <details className="organizer-import" open={tutorial || undefined}>
-              <summary>
-                <span>
-                  <Sparkle size={16} weight="light" />
-                  {tutorial ? "先看一次 AI 引导与一键导入" : "让自己的 AI 帮我整理"}
-                </span>
-                <small>只整理，不美化</small>
-              </summary>
-              <div className="organizer-import__body">
-                {tutorial ? (
-                  <>
-                    <p className="organizer-import__tutorial-note">
-                      选择一个常用助手，把零散记忆说给它。这里仅做流程示意，不会连接外部服务。
-                    </p>
-                    <div className="organizer-import__providers" aria-label="AI 助手示意">
-                      {(["豆包", "元宝"] as const).map((provider) => (
-                        <button
-                          key={provider}
-                          type="button"
-                          className={aiProvider === provider ? "is-selected" : undefined}
-                          aria-pressed={aiProvider === provider}
-                          onClick={() => setAiProvider(provider)}
-                        >
-                          <strong>{provider}</strong>
-                          <span>{aiProvider === provider ? "正在示意" : "查看示意"}</span>
-                        </button>
-                      ))}
-                    </div>
-                    <div className="organizer-import__conversation">
-                      <p>
-                        <strong>你</strong>
-                        杭州，秋天。忙完一阵以后和朋友沿湖散步，风很轻，终于不着急了。
-                      </p>
-                      <p>
-                        <strong>{aiProvider}</strong>
-                        我会只整理你说过的地点、时间、画面与感受，不补写。确认后可一键带入表单。
-                      </p>
-                    </div>
-                    <button
-                      className="primary-action organizer-import__example"
-                      type="button"
-                      onClick={importTutorialExample}
-                    >
-                      一键导入示例
-                    </button>
-                    <p className="organizer-import__disclaimer">
-                      示例只会填入当前表单；只有点击“收下这一页”才会写入你的档案。
-                    </p>
-                  </>
-                ) : (
-                  <p>把提示词复制给豆包或元宝，再把它返回的 JSON 粘贴回来。</p>
-                )}
-                <button
-                  className="secondary-button"
-                  type="button"
-                  onClick={() => void copyOrganizerPrompt()}
-                >
-                  <Copy size={15} weight="light" />
-                  {promptCopied ? "提示词已复制" : "复制整理提示词"}
-                </button>
-                {!tutorial ? (
-                  <textarea
-                    value={aiResult}
-                    onChange={(event) => setAiResult(event.target.value)}
-                    placeholder="粘贴 AI 返回的 JSON"
-                    rows={5}
-                    aria-label="AI 整理结果"
-                  />
-                ) : null}
-                {aiError ? (
-                  <p className="organizer-import__error" role="alert">
-                    {aiError}
-                  </p>
-                ) : null}
-                {!tutorial ? (
-                  <button
-                    className="secondary-button"
-                    type="button"
-                    onClick={() => importAiResult()}
-                    disabled={!aiResult.trim()}
-                  >
-                    导入并保留原话
-                  </button>
-                ) : null}
-              </div>
-            </details>
-          )}
+          {tutorial ? (
+            <p className="tutorial-normal-flow">
+              先按平常的方式写：选地方，记下那个画面，再留一句自己的话。写到“原因”，普通流程就完成了。
+            </p>
+          ) : null}
           <div className="form-row form-row--two">
             <label>
               <span>地方</span>
@@ -367,6 +278,92 @@ export function MemoryEditor({
               />
             </label>
           </div>
+          {!isEditing && (
+            <details className="organizer-import organizer-import--try">
+              <summary>
+                <span>
+                  <Sparkle size={16} weight="light" />
+                  {tutorial ? "想更快一点？试试 AI 一键整理" : "让自己的 AI 帮我整理"}
+                </span>
+                <small>{tutorial ? "尝鲜 · 可跳过" : "可选"}</small>
+              </summary>
+              <div className="organizer-import__body">
+                <p className="organizer-import__tutorial-note">
+                  把提示词发给你常用的 AI（例如豆包、元宝等），它只负责整理，不限制你使用哪一种。
+                </p>
+                {tutorial ? (
+                  <ol className="organizer-import__walkthrough">
+                    <li>
+                      <strong>复制提示词，发给 AI</strong>
+                      <span>AI 不会立刻给出代码，而会先用一句人话请你讲讲这段回忆。</span>
+                    </li>
+                    <li>
+                      <strong>用一整段话回答</strong>
+                      <span>地点、心情、画面和同行的人，想到什么就说什么，不必整理。</span>
+                    </li>
+                    <li>
+                      <strong>复制 AI 整理好的完整代码</strong>
+                      <span>它会在代码后明确提醒你复制，再回到这里粘贴并导入。</span>
+                    </li>
+                  </ol>
+                ) : null}
+                {tutorial ? (
+                  <div className="organizer-import__conversation" aria-label="AI 对话示意">
+                    <p>
+                      <strong>AI 会先问</strong>
+                      请用一整段文字，说说你想记录的地点、当时的心情、记得的画面、同行的人，以及为什么它让你印象深刻。
+                    </p>
+                    <p>
+                      <strong>整理完成后会提醒</strong>
+                      请复制上面的完整代码，回到“人生地图”，粘贴到“AI 整理结果”框。
+                    </p>
+                  </div>
+                ) : null}
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => void copyOrganizerPrompt()}
+                >
+                  <Copy size={15} weight="light" />
+                  {promptCopied ? "提示词已复制" : "复制整理提示词"}
+                </button>
+                {tutorial && !aiResult ? (
+                  <button
+                    className="secondary-button organizer-import__example"
+                    type="button"
+                    onClick={() => setAiResult(TUTORIAL_AI_RESULT)}
+                  >
+                    放入一份示例整理结果
+                  </button>
+                ) : null}
+                <textarea
+                  value={aiResult}
+                  onChange={(event) => setAiResult(event.target.value)}
+                  placeholder="粘贴 AI 返回的完整代码"
+                  rows={5}
+                  aria-label="AI 整理结果"
+                />
+                {aiError ? (
+                  <p className="organizer-import__error" role="alert">
+                    {aiError}
+                  </p>
+                ) : null}
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => importAiResult()}
+                  disabled={!aiResult.trim()}
+                >
+                  一键导入到表单
+                </button>
+                <p className="organizer-import__disclaimer">
+                  {tutorial
+                    ? "导入只会填写上面的表单；只有点击“收下这一页”才会写入你的档案。"
+                    : "导入后仍可逐项修改，只有点击“收下这一页”才会保存。"}
+                </p>
+              </div>
+            </details>
+          )}
           <div className="photo-picker">
             {form.cover ? (
               <img src={form.cover} alt="待保存的贴图" className="photo-picker__print" />

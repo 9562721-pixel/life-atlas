@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseAiMomentImport } from "./ai-moment-import.ts";
+import { AI_ORGANIZER_PROMPT, parseAiMomentImport } from "./ai-moment-import.ts";
+
+test("asks for a natural-language memory before returning JSON", () => {
+  assert.match(AI_ORGANIZER_PROMPT, /不要输出 JSON/u);
+  assert.match(AI_ORGANIZER_PROMPT, /请用一整段文字/u);
+  assert.match(AI_ORGANIZER_PROMPT, /等我发来这段文字后/u);
+  assert.match(AI_ORGANIZER_PROMPT, /请复制上面的完整代码/u);
+});
 
 test("imports a fixed AI organizer result without rewriting negative opinions", () => {
   const draft = parseAiMomentImport(
@@ -25,9 +32,11 @@ test("imports a fixed AI organizer result without rewriting negative opinions", 
 });
 
 test("accepts a JSON fenced result from common assistants", () => {
-  const draft = parseAiMomentImport(`\`\`\`json
+  const draft = parseAiMomentImport(`这是整理后的内容：
+\`\`\`json
 {"location":"广州","moment":"坐在海边。","oneLine":"很久没有说话。"}
-\`\`\``);
+\`\`\`
+整理好了。请复制上面的完整代码，回到“人生地图”。`);
   assert.equal(draft.city, "广州");
   assert.equal(draft.oneLine, "很久没有说话。");
 });

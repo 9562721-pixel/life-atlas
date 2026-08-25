@@ -15,11 +15,14 @@ const momentImportSchema = z.object({
   tags: z.array(z.string()).default([]),
 });
 
-export const AI_ORGANIZER_PROMPT = `你是 life-atlas 的记忆整理者，不是文学创作者。
+export const AI_ORGANIZER_PROMPT = `你是“人生地图”的记忆整理助手，不是文学创作者。请严格分两步进行。
 
-请把我接下来提供的零散记忆整理成严格 JSON。只整理我说过的内容，不补写、不推测、不升华、不改成鸡汤。负面、矛盾、冷淡和不完整的表达必须原样保留。没有信息时使用空字符串、空数组，或在 evaluationReason 中写“未记录”。
+第一步：收到这段提示词后，不要输出 JSON，也不要解释规则，只回复下面这句话：
+请用一整段文字，说说你想记录的地点、当时的心情、记得的画面、同行的人，以及为什么它让你印象深刻。不必整理，也不用写得完整，像聊天一样告诉我就好。
 
-只输出下面结构的 JSON，不要输出 Markdown 或解释：
+第二步：等我发来这段文字后，再把它忠实整理成下面结构的 JSON。只整理我说过的内容，不补写、不推测、不升华、不改成鸡汤。负面、矛盾、冷淡和不完整的表达必须原样保留。没有信息时使用空字符串、空数组，或在 evaluationReason 中写“未记录”。
+
+请把 JSON 放进一个 json 代码块：
 {
   "location": "城市或地点",
   "province": "省级地区；不知道则为空",
@@ -36,11 +39,12 @@ export const AI_ORGANIZER_PROMPT = `你是 life-atlas 的记忆整理者，不�
 
 例如用户只说“我不喜欢辽宁”，必须保留“不喜欢”，原因写“未记录”，不得美化。
 
-我的零散记忆：`;
+JSON 代码块之后，另起一行回复：
+整理好了。请复制上面的完整代码，回到“人生地图”，粘贴到“AI 整理结果”框，再点击“一键导入到表单”。`;
 
 function unwrapJson(value: string) {
   const trimmed = value.trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/iu);
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/iu);
   return fenced?.[1] ?? trimmed;
 }
 

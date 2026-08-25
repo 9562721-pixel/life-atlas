@@ -5318,37 +5318,74 @@ html[data-visual-skin="realist"] .atlas-map-home .province-label--lit {
   color: #51483f !important;
 }
 
-.organizer-import__providers {
+.tutorial-normal-flow {
+  margin: 0;
+  padding: 12px 14px;
+  border-left: 2px solid #8f4638;
+  background: rgba(255, 252, 246, 0.34);
+  color: #5d5146;
+  font-size: 11px;
+  line-height: 1.8;
+}
+
+.organizer-import--try {
+  border-color: rgba(143, 70, 56, 0.52);
+  background: rgba(247, 232, 207, 0.48);
+  box-shadow: inset 3px 0 0 rgba(143, 70, 56, 0.76);
+}
+
+.organizer-import--try > summary small {
+  color: #843c30;
+  letter-spacing: 0.08em;
+}
+
+.organizer-import__walkthrough {
   display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: 10px;
   width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: walkthrough;
 }
 
-.organizer-import__providers button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 14px;
-  border: 1px solid rgba(57, 46, 37, 0.2);
-  background: rgba(255, 252, 246, 0.46);
-  color: #51483f;
-  cursor: pointer;
+.organizer-import__walkthrough li {
+  position: relative;
+  padding-left: 30px;
+  counter-increment: walkthrough;
 }
 
-.organizer-import__providers button.is-selected {
-  border-color: #9c4f3f;
+.organizer-import__walkthrough li::before {
+  content: counter(walkthrough);
+  position: absolute;
+  top: 1px;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid rgba(143, 70, 56, 0.52);
   color: #843c30;
+  font-size: 10px;
 }
 
-.organizer-import__providers strong {
+.organizer-import__walkthrough strong,
+.organizer-import__walkthrough span {
+  display: block;
+}
+
+.organizer-import__walkthrough strong {
+  color: #4b4037;
   font-family: "Noto Serif SC", serif;
-  font-size: 15px;
+  font-size: 12px;
   font-weight: 500;
 }
 
-.organizer-import__providers span {
-  font-size: 9px;
+.organizer-import__walkthrough span {
+  margin-top: 2px;
+  color: #74695e;
+  font-size: 10px;
+  line-height: 1.65;
 }
 
 .organizer-import__conversation {
