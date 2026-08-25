@@ -8,6 +8,9 @@
 
 - 用户问题截图：`/var/folders/y_/r_2twnnn06x0rf924scw01jm0000gn/T/codex-clipboard-66a56bed-5bfa-4710-a9b4-70e9d6b7492b.png`
 - 实际 App 视口：1199 × 768
+- 正式仪式页：`design-evidence/v1.4.0-build11/01-formal-cover.png`
+- 正式读条指南：`design-evidence/v1.4.0-build11/02-formal-loading-guide.png`
+- 正式省份初始化：`design-evidence/v1.4.0-build11/03-formal-onboarding-places.png`
 - 同屏对照：`design-evidence/v1.4.0-build11/08-label-bug-before-after.png`
 - 修订后主地图：`design-evidence/v1.4.0-build11/06-map-labels-and-copy.png`
 - 主地图使用指南：`design-evidence/v1.4.0-build11/07-main-map-guide.png`
