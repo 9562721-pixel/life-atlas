@@ -4457,8 +4457,8 @@ html[data-visual-skin="realist"] .cover-gate__enter {
   min-height: 0;
   gap: 20px;
   padding: 11px 3px 11px calc(3px + 0.26em);
-  border-bottom: 1px solid rgba(241, 232, 216, 0.72);
-  color: #f1e8d8;
+  border-bottom: 1px solid rgba(209, 138, 118, 0.78);
+  color: #d18a76;
   font-family: "Noto Sans SC", sans-serif;
   font-size: 11px;
   letter-spacing: 0.26em;
@@ -4533,7 +4533,8 @@ html[data-visual-skin="realist"] .cover-wait__visual img {
 
 html[data-visual-skin="realist"] .cover-wait.is-on .cover-wait__visual,
 html[data-visual-skin="realist"][data-entered] .cover-wait__visual {
-  animation: realist-wait-focus 2.6s ease both;
+  opacity: 1;
+  transition: opacity 0.22s ease;
 }
 
 html[data-visual-skin="realist"] .cover-wait.is-on .cover-wait__visual img,
@@ -4607,11 +4608,6 @@ html[data-visual-skin="realist"] .cover-wait__go {
     filter: saturate(0.52) sepia(0.13) brightness(0.52) contrast(1.12) blur(0);
     transform: scale(1.035);
   }
-}
-
-@keyframes realist-wait-focus {
-  from { opacity: 0.68; }
-  to { opacity: 1; }
 }
 
 html[data-visual-skin="realist"] .app-shell--atlas {
