@@ -1,17 +1,32 @@
-import { CheckCircle, MapPin, PencilSimpleLine, ShieldCheck, X } from "@phosphor-icons/react";
+import { CheckCircle, DownloadSimple, FolderOpen, MapPin, PencilSimpleLine, ShieldCheck, UploadSimple, X } from "@phosphor-icons/react";
 import type { VisualSkin } from "./visual-skin";
+import type { ArchiveStatus } from "@/data/memory-repository";
 
 export function GuideSheet({
   visualSkin,
+  archive,
   onClose,
   onReplayOnboarding,
   onSelectSkin,
+  onExport,
+  onImport,
+  onBindFolder,
 }: {
   visualSkin: VisualSkin;
+  archive: ArchiveStatus;
   onClose: () => void;
   onReplayOnboarding: () => void;
   onSelectSkin: (skin: VisualSkin) => void;
+  onExport: () => void;
+  onImport: () => void;
+  onBindFolder: () => void;
 }) {
+  const storageLabel = archive.folderBound
+    ? `已写入本地文件夹${archive.folderName ? ` · ${archive.folderName}` : ""}`
+    : archive.mode === "memory"
+      ? "这次打开还保不住，请先导出一份"
+      : "已写进这台设备的本地档案";
+
   return (
     <div className="guide-sheet-backdrop" role="presentation" onMouseDown={onClose}>
       <aside
@@ -53,9 +68,37 @@ export function GuideSheet({
             </div>
           </li>
         </ol>
+        <section className="guide-sheet__vault" aria-label="本地档案">
+          <p>本地档案</p>
+          <strong>{storageLabel}</strong>
+          <span>
+            {archive.personalCount > 0
+              ? `已留下 ${archive.personalCount} 个自己写下的瞬间`
+              : "还没有自己写下的瞬间"}
+          </span>
+          <div className="guide-sheet__vault-actions">
+            <button type="button" onClick={onExport}>
+              <DownloadSimple size={16} weight="light" />
+              导出备份
+            </button>
+            <button type="button" onClick={onImport}>
+              <UploadSimple size={16} weight="light" />
+              导入恢复
+            </button>
+            {archive.folderSupported ? (
+              <button type="button" onClick={onBindFolder}>
+                <FolderOpen size={16} weight="light" />
+                {archive.folderBound ? "更新本地文件夹" : "保存到本地文件夹"}
+              </button>
+            ) : null}
+          </div>
+          <small>
+            封装到自己的电脑或手机后，记忆只写在这台设备里。换浏览器、清缓存或重装前，先导出一份。
+          </small>
+        </section>
         <p className="guide-sheet__privacy">
           <ShieldCheck size={18} weight="light" />
-          当前内容只保存在这台设备的本地档案中。
+          内容不会上传。下次打开同一浏览器，档案还在。
         </p>
         <button className="guide-sheet__replay" type="button" onClick={onReplayOnboarding}>
           重新选择我去过的地方

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
-import { Archive, CaretRight, MapTrifold, Plus, Question, X } from "@phosphor-icons/react";
+import { Archive, CaretRight, DownloadSimple, MapTrifold, Plus, Question, X } from "@phosphor-icons/react";
 import { MemoryEditor } from "./memory-editor";
 import { GuideSheet } from "./guide-sheet";
 import { OnboardingPlaces } from "./onboarding-places";
@@ -8,15 +8,17 @@ import { ProvinceRoom } from "./province-room";
 import { TransitionDirector } from "./transition-director";
 import { useTransitionDirector } from "./use-transition-director";
 import { readVisualSkin, VISUAL_SKIN_STORAGE_KEY, type VisualSkin } from "./visual-skin";
-import { memoryRepository, SEED_MEMORIES } from "@/data/memory-repository";
+import { memoryRepository, SEED_MEMORIES, type ArchiveStatus } from "@/data/memory-repository";
 import type { Memory, MemoryDraft } from "@/data/types";
 import { shortProvinceName, provincePlace, type ProvincePlace } from "@/data/place";
 import { allProvinceRooms } from "@/data/province-rooms";
 import { buildLifeStats, recallCandidate } from "@/domain/memory-insights";
 import {
   hasCompletedOnboarding,
+  initialGate,
   markOnboardingComplete,
   readVisitedProvinceNames,
+  writeLastGate,
   writeVisitedProvinceNames,
 } from "@/domain/onboarding";
 
@@ -67,11 +69,13 @@ function ArchiveIndex({
   onClose,
   onSelect,
   onDelete,
+  onExport,
 }: {
   memories: Memory[];
   onClose: () => void;
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
+  onExport: () => void;
 }) {
   const stats = buildLifeStats(memories);
   const recall = recallCandidate(memories);
@@ -88,9 +92,15 @@ function ArchiveIndex({
             <p className="eyebrow">我的档案目录</p>
             <h2>留下的人生瞬间</h2>
           </div>
-          <button className="icon-button" type="button" onClick={onClose} aria-label="关闭档案目录">
-            <X size={22} weight="light" />
-          </button>
+          <div className="dialog-header__tools">
+            <button className="text-action" type="button" onClick={onExport}>
+              <DownloadSimple size={16} weight="light" />
+              导出备份
+            </button>
+            <button className="icon-button" type="button" onClick={onClose} aria-label="关闭档案目录">
+              <X size={22} weight="light" />
+            </button>
+          </div>
         </header>
         <div className="archive-life-summary" aria-label="人生地图阶段记录">
           <p>
@@ -201,7 +211,7 @@ function SideRail({
       </div>
       <div className="private-label">
         <span>本地私人档案</span>
-        <small>{new Date().toLocaleDateString("zh-CN")}</small>
+        <small>写下的瞬间会留在这台设备</small>
       </div>
     </nav>
   );
@@ -543,21 +553,20 @@ export function TravelArchiveApp() {
   const [selectedId, setSelectedId] = useState<string | null>(
     SEED_MEMORIES[SEED_MEMORIES.length - 1]?.id ?? null,
   );
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [editorMemory, setEditorMemory] = useState<Memory | MemoryDraft | undefined>(undefined);
   const [editorOpen, setEditorOpen] = useState(false);
   const [retrospectMemory, setRetrospectMemory] = useState<Memory | null>(null);
   const [indexOpen, setIndexOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Memory | null>(null);
-  const [gate, setGate] = useState<Gate>(() => {
-    try {
-      if (!hasCompletedOnboarding()) return "cover";
-      const saved = sessionStorage.getItem("atlas.gate");
-      if (saved === "map" || saved === "open") return saved;
-    } catch {
-      /* ignore */
-    }
-    return "cover";
+  const [gate, setGate] = useState<Gate>("cover");
+  const [archiveStatus, setArchiveStatus] = useState<ArchiveStatus>({
+    mode: "local",
+    persistent: false,
+    folderBound: false,
+    folderSupported: false,
+    folderName: "",
+    personalCount: 0,
   });
   const enteringRef = useRef(false);
   const coverRef = useRef<HTMLDivElement | null>(null);
@@ -657,10 +666,12 @@ export function TravelArchiveApp() {
     const visible = hideExamples ? personal : next;
     setSelectedId(preferredId || visible[visible.length - 1]?.id || null);
     setLoading(false);
+    void memoryRepository.status().then(setArchiveStatus).catch(() => undefined);
   };
 
   useEffect(() => {
     setExamplesHidden(localStorage.getItem("travelarchive.examples.hidden") === "true");
+    setGate(initialGate());
     void refreshMemories();
   }, []);
 
@@ -681,17 +692,28 @@ export function TravelArchiveApp() {
   }, [visualSkin]);
 
   useEffect(() => {
-    if (gate === "wait" || gate === "onboarding") return;
-    try {
-      sessionStorage.setItem("atlas.gate", gate);
-    } catch {
-      /* ignore */
-    }
+    if (gate === "wait" || gate === "onboarding" || gate === "cover") return;
+    writeLastGate(gate);
   }, [gate]);
 
   useEffect(() => {
+    const flush = () => {
+      void memoryRepository.flush();
+    };
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!toast) return undefined;
-    const timer = window.setTimeout(() => setToast(""), 2600);
+    const timer = window.setTimeout(() => setToast(""), 4200);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -888,6 +910,7 @@ export function TravelArchiveApp() {
   const continueOnboardingPlaces = () => {
     const persisted = writeVisitedProvinceNames(visitedProvinceNames);
     setVisitedProvinceNames(new Set(persisted));
+    void memoryRepository.flush();
     if (onboardingReplay) {
       directTransition("dissolve", () => {
         setOnboardingReplay(false);
@@ -1082,27 +1105,100 @@ export function TravelArchiveApp() {
       coverOriginal: "",
     });
   };
+  const refreshArchiveStatus = async () => {
+    try {
+      setArchiveStatus(await memoryRepository.status());
+    } catch {
+      /* storage status is secondary to the map itself */
+    }
+  };
+
+  const exportArchive = async () => {
+    try {
+      await memoryRepository.exportArchive();
+      setToast("备份已经下载到这台设备");
+    } catch {
+      setToast("这一次没能导出，请再试一次");
+    }
+  };
+
+  const importArchive = async () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "application/json,.json";
+    input.addEventListener("change", async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        const result = await memoryRepository.importArchive(parsed);
+        markOnboardingComplete();
+        setVisitedProvinceNames(new Set(readVisitedProvinceNames()));
+        setExamplesHidden(true);
+        await refreshMemories();
+        await refreshArchiveStatus();
+        setGate("map");
+        setGuideOpen(false);
+        setIndexOpen(false);
+        setToast(`已经恢复 ${result.count} 个瞬间`);
+      } catch {
+        setToast("这份文件不是可恢复的旅行档案");
+      }
+    });
+    input.click();
+  };
+
+  const bindArchiveFolder = async () => {
+    try {
+      const name = await memoryRepository.bindLocalFolder();
+      setVisitedProvinceNames(new Set(readVisitedProvinceNames()));
+      await refreshMemories();
+      await refreshArchiveStatus();
+      setToast(name ? `已经写入「${name}」里的旅行档案.json` : "已经写入本地文件夹");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (/abort|cancel/i.test(message)) return;
+      setToast(message || "这个文件夹没能打开");
+    }
+  };
+
   const saveMemory = async (memory: MemoryDraft) => {
     const completesOnboarding = gate === "onboarding" && onboardingStage === "entry";
-    const saved = await memoryRepository.save(memory);
-    await refreshMemories(saved.id);
-    const visited = new Set(visitedProvinceNames);
-    visited.add(shortProvinceName(saved.province));
-    setVisitedProvinceNames(new Set(writeVisitedProvinceNames(visited)));
     if (completesOnboarding) {
       markOnboardingComplete();
+      try {
+        localStorage.setItem("travelarchive.examples.hidden", "true");
+      } catch {
+        /* ignore */
+      }
       setExamplesHidden(true);
     }
-    directTransition("ink", () => {
-      setEditorOpen(false);
-      setOpenProvince(null);
-      setArchiveOpen(false);
-      setLeaving(false);
-      setGate("map");
-      setMapFocus(`${saved.lat},${saved.lng},6`);
-      setWorldChange(saved);
-      setToast("你的世界，多了一块新的记忆。");
-    });
+    try {
+      const saved = await memoryRepository.save(memory);
+      await refreshMemories(saved.id);
+      await refreshArchiveStatus();
+      const visited = new Set(visitedProvinceNames);
+      visited.add(shortProvinceName(saved.province));
+      setVisitedProvinceNames(new Set(writeVisitedProvinceNames(visited)));
+      void memoryRepository.flush();
+      const status = await memoryRepository.status();
+      const kept =
+        status.mode === "memory"
+          ? "这一页先记在这次打开里。请马上导出备份，否则关上就会消失。"
+          : "这一页已经写进本地档案。下次打开还会在。";
+      directTransition("ink", () => {
+        setEditorOpen(false);
+        setOpenProvince(null);
+        setArchiveOpen(false);
+        setLeaving(false);
+        setGate("map");
+        setMapFocus(`${saved.lat},${saved.lng},6`);
+        setWorldChange(saved);
+        setToast(kept);
+      });
+    } catch {
+      setToast("这一页没能写下。请再试一次，或先导出备份。");
+    }
   };
   const continueWriting = (memory: Memory) => {
     const place = placeFromMemory(memory);
@@ -1179,9 +1275,16 @@ export function TravelArchiveApp() {
       {guideOpen && (
         <GuideSheet
           visualSkin={visualSkin}
+          archive={{
+            ...archiveStatus,
+            personalCount: memories.filter((memory) => !memory.isExample).length,
+          }}
           onClose={() => directTransition("paper", () => setGuideOpen(false))}
           onReplayOnboarding={replayOnboarding}
           onSelectSkin={chooseVisualSkin}
+          onExport={() => void exportArchive()}
+          onImport={() => void importArchive()}
+          onBindFolder={() => void bindArchiveFolder()}
         />
       )}
       {(gate === "cover" || gate === "wait" || coverFading) && (
@@ -1454,6 +1557,7 @@ export function TravelArchiveApp() {
           onClose={closeIndex}
           onSelect={openMemoryFromIndex}
           onDelete={requestDelete}
+          onExport={() => void exportArchive()}
         />
       )}
       {pendingDelete && (

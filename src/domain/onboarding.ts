@@ -1,5 +1,10 @@
+import { readArchiveSnapshot, snapshotHasPersonalLife } from "../data/archive-document.ts";
+
 export const VISITED_PROVINCES_STORAGE_KEY = "life-atlas.visited-provinces.v1";
 export const ONBOARDING_STORAGE_KEY = "life-atlas.onboarding.v1.4";
+export const LAST_GATE_STORAGE_KEY = "life-atlas.last-gate.v1";
+
+export type PersistedGate = "map" | "open";
 
 export function normalizeVisitedProvinceNames(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -30,10 +35,11 @@ export function writeVisitedProvinceNames(names: Iterable<string>) {
 
 export function hasCompletedOnboarding() {
   try {
-    return localStorage.getItem(ONBOARDING_STORAGE_KEY) === "complete";
+    if (localStorage.getItem(ONBOARDING_STORAGE_KEY) === "complete") return true;
   } catch {
-    return false;
+    /* ignore unavailable storage */
   }
+  return snapshotHasPersonalLife(readArchiveSnapshot());
 }
 
 export function markOnboardingComplete() {
@@ -42,4 +48,40 @@ export function markOnboardingComplete() {
   } catch {
     /* ignore unavailable storage */
   }
+}
+
+export function readLastGate(): PersistedGate | null {
+  try {
+    const saved = localStorage.getItem(LAST_GATE_STORAGE_KEY) || sessionStorage.getItem("atlas.gate");
+    if (saved === "map" || saved === "open") return saved;
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+export function writeLastGate(gate: string) {
+  if (gate !== "map" && gate !== "open") return;
+  try {
+    localStorage.setItem(LAST_GATE_STORAGE_KEY, gate);
+    sessionStorage.setItem("atlas.gate", gate);
+  } catch {
+    /* ignore unavailable storage */
+  }
+}
+
+export function isReturningVisitor() {
+  if (hasCompletedOnboarding()) return true;
+  try {
+    const last = readLastGate();
+    if (last) return true;
+  } catch {
+    /* ignore */
+  }
+  return snapshotHasPersonalLife(readArchiveSnapshot());
+}
+
+export function initialGate(): "cover" | PersistedGate {
+  if (!isReturningVisitor()) return "cover";
+  return readLastGate() || "map";
 }

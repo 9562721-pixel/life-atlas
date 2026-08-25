@@ -1757,6 +1757,17 @@ html[data-entered] .cover-wait__bar,
   font-size: 26px;
   font-weight: 500;
 }
+.dialog-header__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dialog-header__tools .text-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+}
 .icon-button {
   width: 40px;
   height: 40px;
@@ -5513,6 +5524,68 @@ html[data-visual-skin="realist"] .atlas-map-home .province-label--lit {
   margin: 22px 0;
   color: #6f6357;
   font-size: 11px;
+}
+
+.guide-sheet__vault {
+  margin-top: 22px;
+  padding: 16px;
+  border: 1px solid rgba(57, 46, 37, 0.16);
+  background: rgba(255, 252, 246, 0.42);
+}
+
+.guide-sheet__vault > p {
+  margin: 0 0 8px;
+  color: #75695e;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+}
+
+.guide-sheet__vault > strong {
+  display: block;
+  color: #3b332c;
+  font-family: "Noto Serif SC", serif;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.guide-sheet__vault > span {
+  display: block;
+  margin-top: 4px;
+  color: #73675c;
+  font-size: 11px;
+}
+
+.guide-sheet__vault-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.guide-sheet__vault-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 0 10px;
+  border: 1px solid rgba(57, 46, 37, 0.2);
+  background: rgba(255, 252, 246, 0.7);
+  color: #4c4239;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.guide-sheet__vault-actions button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.guide-sheet__vault small {
+  display: block;
+  margin-top: 12px;
+  color: #7a6e63;
+  font-size: 10px;
+  line-height: 1.65;
 }
 
 .guide-sheet__replay {

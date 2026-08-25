@@ -1,4 +1,37 @@
 import { openDB, type IDBPDatabase } from "idb";
+import {
+  buildArchive,
+  downloadArchiveFile,
+  emptyArchiveProfile,
+  mergeMemories,
+  parseArchive,
+  personalMemories,
+  readArchiveSnapshot,
+  writeArchiveSnapshot,
+  type ArchiveDocument,
+  type ArchiveProfile,
+} from "./archive-document";
+import {
+  boundFolderName,
+  folderBindingSupported,
+  pickArchiveFolder,
+  readFolderArchive,
+  restoreArchiveFolder,
+  writeFolderArchive,
+  type ArchiveDirectoryHandle,
+} from "./archive-folder";
+import {
+  hasCompletedOnboarding,
+  LAST_GATE_STORAGE_KEY,
+  markOnboardingComplete,
+  ONBOARDING_STORAGE_KEY,
+  readLastGate,
+  readVisitedProvinceNames,
+  VISITED_PROVINCES_STORAGE_KEY,
+  writeLastGate,
+  writeVisitedProvinceNames,
+} from "@/domain/onboarding";
+import { readVisualSkin, VISUAL_SKIN_STORAGE_KEY } from "@/components/visual-skin";
 import type { Memory, MemoryDraft, Retrospection } from "./types";
 
 const DB_NAME = "travelarchive-v01";
@@ -6,12 +39,13 @@ const DB_VERSION = 1;
 const MEMORY_STORE = "memories";
 const META_STORE = "meta";
 const TOMB_KEY = "travelarchive.removed";
+const EXAMPLES_HIDDEN_KEY = "travelarchive.examples.hidden";
 const SEED_VERSION = 4;
 
 /**
- * Preview adapter. The long-term home for memories is a local folder
- * (Markdown + JSON + photos). IndexedDB is only how this web preview
- * reads and writes while the product is still being shaped.
+ * Preview adapter. The long-term home for memories is a local archive
+ * (JSON, and optionally a folder). IndexedDB is the fast cache; localStorage
+ * is the fallback that still works after the app is packaged onto a device.
  */
 const DEMO_MEMORIES: Memory[] = [
   {
@@ -81,13 +115,34 @@ type ArchiveDB = {
   };
   meta: {
     key: string;
-    value: boolean | number | string[];
+    value: unknown;
   };
+};
+
+export type StorageMode = "idb" | "local" | "memory";
+
+export type ArchiveStatus = {
+  mode: StorageMode;
+  persistent: boolean;
+  folderBound: boolean;
+  folderSupported: boolean;
+  folderName: string;
+  personalCount: number;
+};
+
+type RuntimeState = {
+  memories: Map<string, Memory>;
+  tombs: Set<string>;
+  seedVersion: number;
+  mode: StorageMode;
 };
 
 export const SEED_MEMORIES: Memory[] = DEMO_MEMORIES;
 
-let databasePromise: Promise<IDBPDatabase<ArchiveDB>> | undefined;
+let databasePromise: Promise<IDBPDatabase<ArchiveDB> | null> | undefined;
+let runtime: RuntimeState | null = null;
+let folderHandle: ArchiveDirectoryHandle | null = null;
+let persistQueued: Promise<StorageMode> | null = null;
 
 function tombstones(): string[] {
   try {
@@ -109,51 +164,36 @@ function rememberTomb(id: string) {
   return next;
 }
 
-async function loadTombs(database: IDBPDatabase<ArchiveDB>) {
-  const stored = (await database.get(META_STORE, "removed-ids")) as string[] | undefined;
-  return [...new Set([...(stored || []), ...tombstones()])];
+function examplesHiddenFlag() {
+  try {
+    return localStorage.getItem(EXAMPLES_HIDDEN_KEY) === "true";
+  } catch {
+    return false;
+  }
 }
 
-function getDatabase() {
-  if (!databasePromise) {
-    databasePromise = openDB<ArchiveDB>(DB_NAME, DB_VERSION, {
-      upgrade(database) {
-        if (!database.objectStoreNames.contains(MEMORY_STORE)) {
-          database.createObjectStore(MEMORY_STORE, { keyPath: "id" });
-        }
-        if (!database.objectStoreNames.contains(META_STORE)) {
-          database.createObjectStore(META_STORE);
-        }
-      },
-    });
-  }
-  return databasePromise;
+function currentProfile(tombs: Iterable<string>): ArchiveProfile {
+  return emptyArchiveProfile({
+    onboardingComplete: hasCompletedOnboarding(),
+    visitedProvinceNames: readVisitedProvinceNames(),
+    visualSkin: readVisualSkin(),
+    examplesHidden: examplesHiddenFlag(),
+    lastGate: readLastGate() || "map",
+    removedIds: [...tombs],
+  });
 }
 
-async function ensureDemoData() {
-  const database = await getDatabase();
-  const gone = new Set(await loadTombs(database));
-  const seedVersion = await database.get(META_STORE, "seed-version");
-  if (seedVersion === SEED_VERSION) return;
-  const transaction = database.transaction([MEMORY_STORE, META_STORE], "readwrite");
-  const store = transaction.objectStore(MEMORY_STORE);
-  const currentSeeds = new Set(DEMO_MEMORIES.map((memory) => memory.id));
-  const existingRows = await store.getAll();
-  for (const row of existingRows) {
-    if (row.isExample && !currentSeeds.has(row.id)) {
-      await store.delete(row.id);
-    }
+function applyProfile(profile: ArchiveProfile) {
+  if (profile.onboardingComplete) markOnboardingComplete();
+  writeVisitedProvinceNames(profile.visitedProvinceNames);
+  writeLastGate(profile.lastGate);
+  try {
+    localStorage.setItem(VISUAL_SKIN_STORAGE_KEY, profile.visualSkin);
+    localStorage.setItem(EXAMPLES_HIDDEN_KEY, String(profile.examplesHidden));
+    localStorage.setItem(TOMB_KEY, JSON.stringify(profile.removedIds));
+  } catch {
+    /* ignore unavailable storage */
   }
-  for (const memory of DEMO_MEMORIES) {
-    if (gone.has(memory.id)) continue;
-    const existing = await store.get(memory.id);
-    if (!existing || existing.isExample) {
-      await store.put(memory);
-    }
-  }
-  await transaction.objectStore(META_STORE).put(true, "seeded");
-  await transaction.objectStore(META_STORE).put(SEED_VERSION, "seed-version");
-  await transaction.done;
 }
 
 function asList(value: unknown): string[] {
@@ -208,54 +248,212 @@ function normalizeMemory(input: MemoryDraft): Memory {
   };
 }
 
+function listed(memory: Memory): Memory {
+  return {
+    ...normalizeMemory({
+      ...memory,
+      oneLine: memory.oneLine || memory.title,
+      title: memory.title || memory.oneLine || `${memory.city}的瞬间`,
+    }),
+    isExample: Boolean(memory.isExample),
+    createdAt: memory.createdAt,
+    updatedAt: memory.updatedAt,
+  };
+}
+
+function getDatabase() {
+  if (!databasePromise) {
+    if (typeof indexedDB === "undefined") {
+      databasePromise = Promise.resolve(null);
+      return databasePromise;
+    }
+    databasePromise = openDB<ArchiveDB>(DB_NAME, DB_VERSION, {
+      upgrade(database) {
+        if (!database.objectStoreNames.contains(MEMORY_STORE)) {
+          database.createObjectStore(MEMORY_STORE, { keyPath: "id" });
+        }
+        if (!database.objectStoreNames.contains(META_STORE)) {
+          database.createObjectStore(META_STORE);
+        }
+      },
+    }).catch(() => null);
+  }
+  return databasePromise;
+}
+
+async function loadIdbBundle(): Promise<{ memories: Memory[]; tombs: string[]; seedVersion: number } | null> {
+  try {
+    const database = await getDatabase();
+    if (!database) return null;
+    const storedTombs = (await database.get(META_STORE, "removed-ids")) as string[] | undefined;
+    const seedVersion = Number(await database.get(META_STORE, "seed-version")) || 0;
+    const rows = await database.getAll(MEMORY_STORE);
+    return {
+      memories: rows,
+      tombs: [...new Set([...(storedTombs || []), ...tombstones()])],
+      seedVersion,
+    };
+  } catch {
+    databasePromise = Promise.resolve(null);
+    return null;
+  }
+}
+
+async function writeIdb(state: RuntimeState) {
+  const database = await getDatabase();
+  if (!database) return false;
+  const transaction = database.transaction([MEMORY_STORE, META_STORE], "readwrite");
+  const store = transaction.objectStore(MEMORY_STORE);
+  const existing = await store.getAll();
+  const keep = new Set(state.memories.keys());
+  for (const row of existing) {
+    if (!keep.has(row.id) || state.tombs.has(row.id)) await store.delete(row.id);
+  }
+  for (const memory of state.memories.values()) {
+    if (state.tombs.has(memory.id)) continue;
+    await store.put(memory);
+  }
+  await transaction.objectStore(META_STORE).put(true, "seeded");
+  await transaction.objectStore(META_STORE).put(state.seedVersion, "seed-version");
+  await transaction.objectStore(META_STORE).put([...state.tombs], "removed-ids");
+  await transaction.done;
+  return true;
+}
+
+function applySeeds(memories: Memory[], tombs: Set<string>, seedVersion: number) {
+  if (seedVersion === SEED_VERSION) {
+    return { memories, seedVersion };
+  }
+  const currentSeeds = new Set(DEMO_MEMORIES.map((memory) => memory.id));
+  const kept = memories.filter((memory) => !(memory.isExample && !currentSeeds.has(memory.id)));
+  const byId = new Map(kept.map((memory) => [memory.id, memory]));
+  for (const memory of DEMO_MEMORIES) {
+    if (tombs.has(memory.id)) continue;
+    const existing = byId.get(memory.id);
+    if (!existing || existing.isExample) byId.set(memory.id, memory);
+  }
+  return { memories: [...byId.values()], seedVersion: SEED_VERSION };
+}
+
+function requestPersistentStorage() {
+  try {
+    void navigator.storage?.persist?.();
+  } catch {
+    /* private mode / unsupported */
+  }
+}
+
+async function persistState(state: RuntimeState): Promise<StorageMode> {
+  const doc = buildArchive(currentProfile(state.tombs), [...state.memories.values()]);
+  const localOk = writeArchiveSnapshot(doc);
+  let idbOk = false;
+  try {
+    idbOk = await writeIdb(state);
+  } catch {
+    idbOk = false;
+  }
+  if (folderHandle) {
+    try {
+      await writeFolderArchive(folderHandle, {
+        ...doc,
+        memories: personalMemories(doc.memories),
+      });
+    } catch {
+      /* folder permission may have been revoked */
+    }
+  }
+  if (idbOk) return "idb";
+  if (localOk) return "local";
+  return "memory";
+}
+
+function queuePersist(state: RuntimeState) {
+  persistQueued = (persistQueued ?? Promise.resolve<StorageMode>("local")).then(() => persistState(state)).then((mode) => {
+    state.mode = mode;
+    return mode;
+  });
+  return persistQueued;
+}
+
+async function hydrate(): Promise<RuntimeState> {
+  if (runtime) return runtime;
+  requestPersistentStorage();
+  const fromIdb = await loadIdbBundle();
+  const fromLocal = readArchiveSnapshot();
+  if (!folderHandle) {
+    folderHandle = await restoreArchiveFolder(false);
+  }
+  const fromFolder = folderHandle ? await readFolderArchive(folderHandle) : null;
+
+  const tombs = new Set<string>([
+    ...(fromIdb?.tombs || []),
+    ...(fromLocal?.profile.removedIds || []),
+    ...(fromFolder?.profile.removedIds || []),
+    ...tombstones(),
+  ]);
+
+  let merged = mergeMemories(fromIdb?.memories || [], fromLocal?.memories || []);
+  if (fromFolder?.memories.length) merged = mergeMemories(merged, fromFolder.memories);
+
+  const seeded = applySeeds(merged, tombs, fromIdb?.seedVersion || 0);
+  const memories = new Map(
+    seeded.memories
+      .filter((memory) => !tombs.has(memory.id))
+      .map((memory) => [memory.id, listed(memory)]),
+  );
+
+  if (fromFolder?.profile) applyProfile(fromFolder.profile);
+  else if (fromLocal?.profile && (fromLocal.profile.onboardingComplete || personalMemories(fromLocal.memories).length)) {
+    applyProfile({
+      ...fromLocal.profile,
+      visitedProvinceNames: fromLocal.profile.visitedProvinceNames.length
+        ? fromLocal.profile.visitedProvinceNames
+        : readVisitedProvinceNames(),
+      visualSkin: fromLocal.profile.visualSkin || readVisualSkin(),
+    });
+  }
+
+  runtime = {
+    memories,
+    tombs,
+    seedVersion: seeded.seedVersion,
+    mode: fromIdb ? "idb" : fromLocal ? "local" : "memory",
+  };
+  runtime.mode = await persistState(runtime);
+  return runtime;
+}
+
+function listedState(state: RuntimeState): Memory[] {
+  return [...state.memories.values()]
+    .filter((memory) => !state.tombs.has(memory.id))
+    .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+}
+
 export const memoryRepository = {
   async list(): Promise<Memory[]> {
-    await ensureDemoData();
-    const database = await getDatabase();
-    const gone = new Set(await loadTombs(database));
-    const rows = await database.getAll(MEMORY_STORE);
-    for (const id of gone) {
-      if (rows.some((row) => row.id === id)) {
-        await database.delete(MEMORY_STORE, id);
-      }
-    }
-    return rows
-      .filter((row) => !gone.has(row.id))
-      .map((row) => ({
-        ...normalizeMemory({
-          ...row,
-          oneLine: row.oneLine || row.title,
-          title: row.title || row.oneLine || `${row.city}的瞬间`,
-        }),
-        isExample: Boolean(row.isExample),
-        createdAt: row.createdAt,
-        updatedAt: row.updatedAt,
-      }))
-      .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    const state = await hydrate();
+    return listedState(state);
   },
   async save(memory: MemoryDraft): Promise<Memory> {
-    const database = await getDatabase();
-    const normalized = normalizeMemory(memory);
-    await database.put(MEMORY_STORE, normalized);
+    const state = await hydrate();
+    const normalized = listed({ ...normalizeMemory(memory), isExample: false });
+    state.tombs.delete(normalized.id);
+    state.memories.set(normalized.id, normalized);
+    state.mode = await queuePersist(state);
     return normalized;
   },
   async appendRetrospection(id: string, text: string): Promise<Memory> {
-    const database = await getDatabase();
-    const existing = await database.get(MEMORY_STORE, id);
+    const state = await hydrate();
+    const existing = state.memories.get(id);
     if (!existing) throw new Error("没有找到这一瞬间");
-    const normalized = normalizeMemory({
-      ...existing,
-      oneLine: existing.oneLine || existing.title,
-      title: existing.title || existing.oneLine || `${existing.city}的瞬间`,
-    });
     const now = new Date().toISOString();
     const next: Memory = {
-      ...normalized,
+      ...listed(existing),
       isExample: false,
       createdAt: existing.createdAt,
       updatedAt: now,
       retrospections: [
-        ...normalized.retrospections,
+        ...existing.retrospections,
         {
           id: `retrospection-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 8)}`,
           writtenAt: now,
@@ -263,19 +461,87 @@ export const memoryRepository = {
         },
       ],
     };
-    await database.put(MEMORY_STORE, next);
+    state.memories.set(id, next);
+    state.mode = await queuePersist(state);
     return next;
   },
   async remove(id: string): Promise<void> {
-    const database = await getDatabase();
-    const tombs = rememberTomb(id);
-    const transaction = database.transaction([MEMORY_STORE, META_STORE], "readwrite");
-    await transaction.objectStore(MEMORY_STORE).delete(id);
-    await transaction.objectStore(META_STORE).put(tombs, "removed-ids");
-    await transaction.done;
-    const still = await database.get(MEMORY_STORE, id);
-    if (still) {
-      await database.delete(MEMORY_STORE, id);
-    }
+    const state = await hydrate();
+    state.memories.delete(id);
+    state.tombs = new Set(rememberTomb(id));
+    state.mode = await queuePersist(state);
   },
+  async flush(): Promise<void> {
+    if (!runtime) return;
+    runtime.mode = await persistState(runtime);
+  },
+  async exportArchive(): Promise<ArchiveDocument> {
+    const state = await hydrate();
+    const doc = buildArchive(currentProfile(state.tombs), personalMemories(listedState(state)));
+    downloadArchiveFile(doc);
+    return doc;
+  },
+  async importArchive(raw: unknown): Promise<{ count: number; profile: ArchiveProfile }> {
+    const parsed = typeof raw === "string" ? parseArchive(JSON.parse(raw)) : parseArchive(raw);
+    if (!parsed) throw new Error("这不是一份旅行档案");
+    const state = await hydrate();
+    applyProfile(parsed.profile);
+    for (const id of parsed.profile.removedIds) {
+      state.tombs.add(id);
+      rememberTomb(id);
+      state.memories.delete(id);
+    }
+    const incoming = parsed.memories.map((memory) => listed({ ...memory, isExample: false }));
+    const merged = mergeMemories(listedState(state), incoming);
+    state.memories = new Map(merged.filter((memory) => !state.tombs.has(memory.id)).map((memory) => [memory.id, memory]));
+    state.mode = await persistState(state);
+    return { count: personalMemories(listedState(state)).length, profile: currentProfile(state.tombs) };
+  },
+  async bindLocalFolder(): Promise<string> {
+    const handle = await pickArchiveFolder();
+    folderHandle = handle;
+    const existing = await readFolderArchive(handle);
+    if (existing?.memories.length || existing?.profile.onboardingComplete) {
+      await memoryRepository.importArchive(existing);
+    } else {
+      const state = await hydrate();
+      await persistState(state);
+    }
+    return handle.name;
+  },
+  async reconnectLocalFolder(): Promise<string | null> {
+    const handle = await restoreArchiveFolder(true);
+    if (!handle) return null;
+    folderHandle = handle;
+    const existing = await readFolderArchive(handle);
+    if (existing) await memoryRepository.importArchive(existing);
+    else await persistState(await hydrate());
+    return handle.name;
+  },
+  async status(): Promise<ArchiveStatus> {
+    const state = await hydrate();
+    let persistent = state.mode !== "memory";
+    try {
+      persistent = Boolean(await navigator.storage?.persisted?.()) || persistent;
+    } catch {
+      /* ignore */
+    }
+    return {
+      mode: state.mode,
+      persistent,
+      folderBound: Boolean(folderHandle),
+      folderSupported: folderBindingSupported(),
+      folderName: boundFolderName() || folderHandle?.name || "",
+      personalCount: personalMemories(listedState(state)).length,
+    };
+  },
+};
+
+export const ARCHIVE_STORAGE_KEYS = {
+  snapshot: "life-atlas.archive-snapshot.v1",
+  onboarding: ONBOARDING_STORAGE_KEY,
+  visited: VISITED_PROVINCES_STORAGE_KEY,
+  lastGate: LAST_GATE_STORAGE_KEY,
+  skin: VISUAL_SKIN_STORAGE_KEY,
+  examplesHidden: EXAMPLES_HIDDEN_KEY,
 };
