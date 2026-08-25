@@ -16,6 +16,8 @@ const ClientLifeMap = lazy(() =>
   import("./client-life-map").then((module) => ({ default: module.ClientLifeMap })),
 );
 
+const EDITION_02_ATMOSPHERE = "/assets/atmosphere-afternoon-atlas.jpg";
+
 function placeFromMemory(memory: Memory): ProvincePlace {
   return {
     province: memory.province,
@@ -364,7 +366,7 @@ function CoverGate({
         }}
       >
         <div className="cover-gate__visual" aria-hidden="true">
-          <img src="/assets/atmosphere-jiangnan.jpg" alt="" />
+          <img src={EDITION_02_ATMOSPHERE} alt="" />
           <i />
         </div>
         <i className="archive-light archive-light--cover" aria-hidden="true" />
@@ -421,7 +423,7 @@ function CoverWait({
   return (
     <div className={lit ? "cover-wait is-on" : "cover-wait"}>
       <div className="cover-wait__visual" aria-hidden="true">
-        <img src="/assets/atmosphere-jiangnan.jpg" alt="" />
+        <img src={EDITION_02_ATMOSPHERE} alt="" />
         <i />
       </div>
       <p className="cover-gate__logo">人生地图</p>
@@ -1074,7 +1076,7 @@ export function TravelArchiveApp() {
           )}
           <div className={gate === "map" ? "atlas-map-home" : "atlas-warm-map"}>
             <div className="edition-map-world" aria-hidden="true">
-              <img src="/assets/atmosphere-jiangnan.jpg" alt="" />
+              <img src={EDITION_02_ATMOSPHERE} alt="" />
               <i />
             </div>
             {(preheat || gate === "map") && (

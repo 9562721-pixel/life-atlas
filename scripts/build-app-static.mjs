@@ -51,7 +51,7 @@ const localAssets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"?]+)/g)].map(
 const missing = localAssets.filter((asset) => !existsSync(resolve(publicDir, asset.slice(1))));
 
 for (const required of [
-  "assets/atmosphere-jiangnan.jpg",
+  "assets/atmosphere-afternoon-atlas.jpg",
   "assets/film-grain.png",
   "geography/china-provinces.geojson",
 ]) {
