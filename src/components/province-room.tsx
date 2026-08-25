@@ -189,9 +189,9 @@ export function ProvinceRoom({
             </ul>
           ) : (
             <div className="room-empty">
-              <p className="room-empty__mark">这一页还白着。</p>
-              <p>空白，也是一种去过。</p>
-              <p>地图只把你带到门口。写不写，是后来的事。</p>
+              <p className="room-empty__mark">这里还没有保存的瞬间。</p>
+              <p>点击“写下第一页”，记录你记得的画面。</p>
+              <p>保存以后，这个地方就会正式点亮。</p>
             </div>
           )}
           <button className="room-primary" type="button" onClick={onWrite}>

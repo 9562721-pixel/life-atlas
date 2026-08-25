@@ -1,0 +1,1 @@
+import{r as e}from"./routes-CaW4Y4n9.js";export{e as ClientLifeMap};

@@ -20,6 +20,7 @@ export type LifeMapProps = {
   focus?: string | null;
   onFocusEnd?: () => void;
   visualSkin?: VisualSkin;
+  litProvinceNames?: string[];
 };
 
 const LABEL_OFFSET: Record<string, [number, number]> = {
@@ -217,9 +218,9 @@ export function LifeMap({
   focus = null,
   onFocusEnd,
   visualSkin = "realist",
+  litProvinceNames = [],
 }: LifeMapProps) {
   const [geography, setGeography] = useState<FeatureCollection | null>(null);
-  const [hovered, setHovered] = useState<{ shortName: string; visited: boolean } | null>(null);
 
   useEffect(() => {
     fetch("/geography/china-provinces.geojson")
@@ -229,8 +230,12 @@ export function LifeMap({
   }, []);
 
   const visitedProvinces = useMemo(
-    () => new Set(memories.map((memory) => shortProvinceName(memory.province))),
-    [memories],
+    () =>
+      new Set([
+        ...memories.map((memory) => shortProvinceName(memory.province)),
+        ...litProvinceNames.map(shortProvinceName),
+      ]),
+    [litProvinceNames, memories],
   );
   const selectedProvince = selectedMemory ? shortProvinceName(selectedMemory.province) : "";
   const lastStay = useMemo(() => {
@@ -312,13 +317,11 @@ export function LifeMap({
                   opacity: 1,
                   weight: visited ? 1.6 : 1.25,
                 });
-                setHovered({ shortName, visited });
               });
               layer.on("mouseout", () => {
                 layer.setStyle(
                   provinceStyleFor(visited, shortName === selectedProvince, visualSkin),
                 );
-                setHovered((current) => (current?.shortName === shortName ? null : current));
               });
               layer.on("click", () => {
                 onSelectProvince({
@@ -353,12 +356,6 @@ export function LifeMap({
         )}
         <MapInvalidate layoutKey={layoutKey} />
       </MapContainer>
-      {hovered && (
-        <p className={hovered.visited ? "ink-hover ink-hover--lit" : "ink-hover"} role="status">
-          <strong>{hovered.shortName}</strong>
-          <span>{hovered.visited ? "还留着温度" : "还合着"}</span>
-        </p>
-      )}
     </>
   );
 }

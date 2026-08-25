@@ -2,11 +2,13 @@ export const TRANSITION_KINDS = ["dissolve", "page", "ink", "paper"] as const;
 
 export type TransitionKind = (typeof TRANSITION_KINDS)[number];
 
+export const TRANSITION_BEAT_MS = 840;
+
 export const TRANSITION_TIMINGS: Record<TransitionKind, { cover: number; reveal: number }> = {
-  dissolve: { cover: 760, reveal: 980 },
-  page: { cover: 680, reveal: 820 },
-  ink: { cover: 620, reveal: 900 },
-  paper: { cover: 300, reveal: 440 },
+  dissolve: { cover: 640, reveal: TRANSITION_BEAT_MS },
+  page: { cover: 640, reveal: TRANSITION_BEAT_MS },
+  ink: { cover: 640, reveal: TRANSITION_BEAT_MS },
+  paper: { cover: 300, reveal: 420 },
 };
 
 export const REDUCED_MOTION_POLICY = "instant" as const;
@@ -14,6 +16,10 @@ export const REDUCED_MOTION_POLICY = "instant" as const;
 export const TRANSITION_MANIFEST = [
   { id: "cover-to-wait", kind: "dissolve" },
   { id: "wait-to-map", kind: "dissolve" },
+  { id: "wait-to-onboarding", kind: "dissolve" },
+  { id: "onboarding-places-to-entry", kind: "paper" },
+  { id: "onboarding-entry-to-map", kind: "ink" },
+  { id: "replay-onboarding", kind: "dissolve" },
   { id: "map-to-carousel", kind: "page" },
   { id: "carousel-to-map", kind: "page" },
   { id: "carousel-to-province", kind: "page" },
@@ -35,5 +41,8 @@ export const TRANSITION_MANIFEST = [
   { id: "map-memory-to-archive", kind: "ink" },
   { id: "index-memory-to-archive", kind: "ink" },
   { id: "close-world-change", kind: "paper" },
+  { id: "continue-writing", kind: "paper" },
+  { id: "open-guide", kind: "paper" },
+  { id: "close-guide", kind: "paper" },
   { id: "history-back", kind: "dissolve" },
 ] as const satisfies ReadonlyArray<{ id: string; kind: TransitionKind }>;

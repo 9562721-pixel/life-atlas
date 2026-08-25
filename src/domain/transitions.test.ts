@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   REDUCED_MOTION_POLICY,
+  TRANSITION_BEAT_MS,
   TRANSITION_KINDS,
   TRANSITION_MANIFEST,
   TRANSITION_TIMINGS,
@@ -11,6 +12,10 @@ import {
 const REQUIRED_FLOWS = [
   "cover-to-wait",
   "wait-to-map",
+  "wait-to-onboarding",
+  "onboarding-places-to-entry",
+  "onboarding-entry-to-map",
+  "replay-onboarding",
   "map-to-carousel",
   "carousel-to-map",
   "carousel-to-province",
@@ -32,6 +37,9 @@ const REQUIRED_FLOWS = [
   "map-memory-to-archive",
   "index-memory-to-archive",
   "close-world-change",
+  "continue-writing",
+  "open-guide",
+  "close-guide",
   "history-back",
 ];
 
@@ -53,6 +61,13 @@ test("every transition covers the old scene before revealing the new one", () =>
     assert.ok(TRANSITION_TIMINGS[kind].cover > 0);
     assert.ok(TRANSITION_TIMINGS[kind].reveal > 0);
   }
+});
+
+test("scene changes share one beat while overlays use a half beat", () => {
+  assert.deepEqual(TRANSITION_TIMINGS.dissolve, TRANSITION_TIMINGS.page);
+  assert.deepEqual(TRANSITION_TIMINGS.page, TRANSITION_TIMINGS.ink);
+  assert.equal(TRANSITION_TIMINGS.ink.reveal, TRANSITION_BEAT_MS);
+  assert.equal(TRANSITION_TIMINGS.paper.reveal, TRANSITION_BEAT_MS / 2);
 });
 
 test("reduced-motion users get a deliberate instant state change", () => {

@@ -38,6 +38,24 @@ const EMPTY_MEMORY: MemoryDraft = {
   cover: "",
 };
 
+const TUTORIAL_AI_RESULT = JSON.stringify(
+  {
+    location: "杭州",
+    province: "浙江省",
+    country: "中国",
+    time: "2024年秋",
+    moment: "午后的风从湖边吹过来，我们没有赶路，只沿着树影慢慢走。",
+    emotions: ["平静", "松弛"],
+    oneLine: "那天下午，我们终于慢了下来。",
+    subjectiveEvaluation: "想再回来",
+    evaluationReason: "那一刻没有需要赶着完成的事",
+    selfState: "刚结束一段忙碌的工作",
+    tags: ["午后", "散步"],
+  },
+  null,
+  2,
+);
+
 const listToText = (value?: string[]) => (value || []).join("、");
 const textToList = (value: string) =>
   value
@@ -50,9 +68,16 @@ type MemoryEditorProps = {
   onClose: () => void;
   onSave: (memory: MemoryDraft) => Promise<void>;
   onDelete: (id: string) => void | Promise<void>;
+  tutorial?: boolean;
 };
 
-export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: MemoryEditorProps) {
+export function MemoryEditor({
+  initialMemory,
+  onClose,
+  onSave,
+  onDelete,
+  tutorial = false,
+}: MemoryEditorProps) {
   const [form, setForm] = useState<MemoryDraft>(EMPTY_MEMORY);
   const [saving, setSaving] = useState(false);
   const [reshooting, setReshooting] = useState(false);
@@ -60,6 +85,7 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
   const [aiResult, setAiResult] = useState("");
   const [aiError, setAiError] = useState("");
   const [promptCopied, setPromptCopied] = useState(false);
+  const [aiProvider, setAiProvider] = useState<"豆包" | "元宝">("豆包");
   const isEditing = Boolean(initialMemory?.id);
 
   useEffect(() => {
@@ -125,9 +151,9 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
     }
   };
 
-  const importAiResult = () => {
+  const importAiResult = (value = aiResult) => {
     try {
-      const imported = parseAiMomentImport(aiResult);
+      const imported = parseAiMomentImport(value);
       const preset = CITY_PRESETS[imported.city];
       setForm((current) => ({
         ...current,
@@ -142,6 +168,11 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
     }
   };
 
+  const importTutorialExample = () => {
+    setAiResult(TUTORIAL_AI_RESULT);
+    importAiResult(TUTORIAL_AI_RESULT);
+  };
+
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
       <section
@@ -153,9 +184,15 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
       >
         <header className="dialog-header">
           <div>
-            <p className="eyebrow">{isEditing ? "把这一页再看一遍" : "留下一页"}</p>
+            <p className="eyebrow">
+              {tutorial ? "第一次打开 · 02" : isEditing ? "把这一页再看一遍" : "留下一页"}
+            </p>
             <h2 id="editor-title">
-              {form.province ? shortProvinceName(form.province) : "从哪里开始"}
+              {tutorial
+                ? "试着完成第一篇"
+                : form.province
+                  ? shortProvinceName(form.province)
+                  : "从哪里开始"}
             </h2>
           </div>
           <button className="icon-button" type="button" onClick={onClose} aria-label="关闭编辑器">
@@ -164,17 +201,58 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
         </header>
         <form className="memory-form" onSubmit={handleSubmit}>
           {!isEditing && (
-            <details className="organizer-import">
+            <details className="organizer-import" open={tutorial || undefined}>
               <summary>
                 <span>
-                  <Sparkle size={16} weight="light" /> 让自己的 AI 帮我整理
+                  <Sparkle size={16} weight="light" />
+                  {tutorial ? "先看一次 AI 引导与一键导入" : "让自己的 AI 帮我整理"}
                 </span>
                 <small>只整理，不美化</small>
               </summary>
               <div className="organizer-import__body">
-                <p>
-                  把提示词复制给 ChatGPT、豆包、Claude 或 DeepSeek，再把它返回的 JSON 粘贴回来。
-                </p>
+                {tutorial ? (
+                  <>
+                    <p className="organizer-import__tutorial-note">
+                      选择一个常用助手，把零散记忆说给它。这里仅做流程示意，不会连接外部服务。
+                    </p>
+                    <div className="organizer-import__providers" aria-label="AI 助手示意">
+                      {(["豆包", "元宝"] as const).map((provider) => (
+                        <button
+                          key={provider}
+                          type="button"
+                          className={aiProvider === provider ? "is-selected" : undefined}
+                          aria-pressed={aiProvider === provider}
+                          onClick={() => setAiProvider(provider)}
+                        >
+                          <strong>{provider}</strong>
+                          <span>{aiProvider === provider ? "正在示意" : "查看示意"}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <div className="organizer-import__conversation">
+                      <p>
+                        <strong>你</strong>
+                        杭州，秋天。忙完一阵以后和朋友沿湖散步，风很轻，终于不着急了。
+                      </p>
+                      <p>
+                        <strong>{aiProvider}</strong>
+                        我会只整理你说过的地点、时间、画面与感受，不补写。确认后可一键带入表单。
+                      </p>
+                    </div>
+                    <button
+                      className="primary-action organizer-import__example"
+                      type="button"
+                      onClick={importTutorialExample}
+                    >
+                      一键导入示例
+                    </button>
+                    <p className="organizer-import__disclaimer">
+                      示例只会填入当前表单；只有点击“收下这一页”才会写入你的档案。
+                    </p>
+                  </>
+                ) : (
+                  <p>把提示词复制给豆包或元宝，再把它返回的 JSON 粘贴回来。</p>
+                )}
                 <button
                   className="secondary-button"
                   type="button"
@@ -183,26 +261,30 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
                   <Copy size={15} weight="light" />
                   {promptCopied ? "提示词已复制" : "复制整理提示词"}
                 </button>
-                <textarea
-                  value={aiResult}
-                  onChange={(event) => setAiResult(event.target.value)}
-                  placeholder="粘贴 AI 返回的 JSON"
-                  rows={5}
-                  aria-label="AI 整理结果"
-                />
+                {!tutorial ? (
+                  <textarea
+                    value={aiResult}
+                    onChange={(event) => setAiResult(event.target.value)}
+                    placeholder="粘贴 AI 返回的 JSON"
+                    rows={5}
+                    aria-label="AI 整理结果"
+                  />
+                ) : null}
                 {aiError ? (
                   <p className="organizer-import__error" role="alert">
                     {aiError}
                   </p>
                 ) : null}
-                <button
-                  className="secondary-button"
-                  type="button"
-                  onClick={importAiResult}
-                  disabled={!aiResult.trim()}
-                >
-                  导入并保留原话
-                </button>
+                {!tutorial ? (
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => importAiResult()}
+                    disabled={!aiResult.trim()}
+                  >
+                    导入并保留原话
+                  </button>
+                ) : null}
               </div>
             </details>
           )}
@@ -359,7 +441,7 @@ export function MemoryEditor({ initialMemory, onClose, onSave, onDelete }: Memor
             </button>
             <button className="save-button" type="submit" disabled={saving || reshooting}>
               <Check size={18} weight="bold" />
-              {saving ? "纸还在合" : "收下这一页"}
+              {saving ? "正在收下这一页" : "收下这一页"}
             </button>
           </footer>
         </form>
