@@ -1,0 +1,38 @@
+[package]
+name = "life-atlas"
+version = "1.6.0"
+description = "人生地图本地档案应用"
+authors = ["9562721-pixel"]
+license = "Proprietary"
+repository = "https://github.com/9562721-pixel/life-atlas"
+edition = "2024"
+rust-version = "1.85"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "life_atlas_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.6.3", features = [] }
+
+[dependencies]
+serde_json = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+log = "0.4"
+tauri = { version = "2.11.3", features = [] }
+tauri-plugin-log = "2"
+tauri-plugin-dialog = "2.7.2"
+atomicwrites = "0.4.4"
+base64 = "0.23.1"
+chrono = { version = "0.4.45", features = ["serde"] }
+fs2 = "0.4.3"
+hex = "0.4.3"
+iana-time-zone = "0.1.65"
+sha2 = "0.11.0"
+thiserror = "2.0.20"
+uuid = { version = "1.25.0", features = ["serde", "v4"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"

@@ -222,6 +222,85 @@ html[data-entered] .cover-wait.is-on,
 .cover-wait__guide li {
   padding-left: 0.12em;
 }
+.cover-wait__identity {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  margin-top: 2px;
+  text-align: left;
+}
+.cover-wait__identity label,
+.cover-wait__identity > p {
+  margin: 0;
+  color: #62594f;
+  font-family: "Noto Sans SC", sans-serif;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+}
+.cover-wait__identity input {
+  width: 100%;
+  padding: 12px 0 11px;
+  border: 0;
+  border-bottom: 1px solid rgba(61, 51, 43, 0.45);
+  border-radius: 0;
+  outline: 0;
+  background: transparent;
+  color: #302923;
+  font-family: "Noto Serif SC", serif;
+  font-size: 22px;
+  letter-spacing: 0.08em;
+}
+.cover-wait__identity input:focus {
+  border-bottom-color: #8f4638;
+}
+.cover-wait__identity input::placeholder {
+  color: rgba(61, 51, 43, 0.32);
+}
+.cover-wait__archive-path {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+  color: rgba(61, 51, 43, 0.62);
+  font-family: "Noto Sans SC", sans-serif;
+  font-size: 10px;
+}
+.cover-wait__archive-path strong {
+  overflow: hidden;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cover-wait__archive-path button,
+.cover-wait__identity > button {
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 1px solid currentColor;
+  background: transparent;
+  color: #7b3b31;
+  font: inherit;
+  cursor: pointer;
+}
+.cover-wait__identity > .cover-wait__open-existing {
+  justify-self: start;
+  margin-top: 3px;
+  color: rgba(61, 51, 43, 0.66);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+.cover-wait__returning-note,
+.cover-wait__error {
+  width: 100%;
+  margin: 0;
+  color: rgba(61, 51, 43, 0.62);
+  font-family: "Noto Sans SC", sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+.cover-wait__error {
+  color: #8f3028;
+}
 .cover-wait__track {
   width: 196px;
   height: 1px;
@@ -263,6 +342,10 @@ html[data-entered] .cover-wait__bar,
 }
 .cover-wait__go:hover {
   color: var(--clay);
+}
+.cover-wait__go:disabled {
+  cursor: not-allowed;
+  opacity: 0.34;
 }
 @keyframes wait-go {
   from {
@@ -4627,6 +4710,222 @@ html[data-visual-skin="realist"] .cover-wait__go {
   font-family: "Noto Sans SC", sans-serif;
   font-size: 10px;
   letter-spacing: 0.24em;
+}
+
+.storage-directory-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 125;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  background: rgba(24, 19, 15, 0.5);
+  backdrop-filter: blur(8px);
+}
+.storage-directory-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(92vw, 780px);
+  max-height: min(88vh, 820px);
+  overflow: hidden;
+  border: 1px solid rgba(67, 54, 44, 0.18);
+  background: #f3eee3 url("/assets/paper-texture.jpg") center / 980px;
+  color: #322b25;
+  box-shadow: 0 28px 88px rgba(17, 12, 9, 0.28);
+}
+.storage-directory-sheet > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 30px 34px 22px;
+  border-bottom: 1px solid rgba(67, 54, 44, 0.14);
+}
+.storage-directory-sheet h2 {
+  margin: 5px 0 0;
+  font-family: "Noto Serif SC", serif;
+  font-size: 30px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+}
+.storage-directory-owner,
+.storage-directory-location {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 34px;
+  padding: 19px 0;
+  border-bottom: 1px solid rgba(67, 54, 44, 0.12);
+}
+.storage-directory-owner {
+  justify-content: space-between;
+}
+.storage-directory-owner > div,
+.storage-directory-location > div {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.storage-directory-owner span,
+.storage-directory-location span,
+.storage-directory-ledger > header span {
+  color: rgba(50, 43, 37, 0.56);
+  font-family: "Noto Sans SC", sans-serif;
+  font-size: 10px;
+  letter-spacing: 0.15em;
+}
+.storage-directory-owner strong {
+  font-family: "Noto Serif SC", serif;
+  font-size: 20px;
+  font-weight: 500;
+}
+.storage-directory-owner input {
+  width: min(48vw, 330px);
+  padding: 5px 0;
+  border: 0;
+  border-bottom: 1px solid #7c4137;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font-family: "Noto Serif SC", serif;
+  font-size: 20px;
+}
+.storage-directory-owner button,
+.storage-directory-ledger > header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 0;
+  border: 0;
+  border-bottom: 1px solid currentColor;
+  background: transparent;
+  color: #753b32;
+  font-family: "Noto Sans SC", sans-serif;
+  font-size: 11px;
+  cursor: pointer;
+}
+.storage-directory-location > div {
+  flex: 1;
+}
+.storage-directory-location strong {
+  overflow: hidden;
+  font-family: "Noto Sans SC", sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.storage-directory-location > p {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: #56705e;
+  font-family: "Noto Sans SC", sans-serif;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.storage-directory-ledger {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  padding: 24px 34px 0;
+}
+.storage-directory-ledger > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.storage-directory-ledger > header > div {
+  display: grid;
+  gap: 4px;
+}
+.storage-directory-ledger > header strong {
+  font-family: "Noto Serif SC", serif;
+  font-size: 17px;
+  font-weight: 500;
+}
+.storage-directory-ledger__list {
+  margin-top: 16px;
+  overflow: auto;
+  border-top: 1px solid rgba(67, 54, 44, 0.14);
+}
+.storage-directory-ledger__list article {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  padding: 16px 0;
+  border-bottom: 1px solid rgba(67, 54, 44, 0.1);
+}
+.storage-directory-ledger__list time {
+  color: rgba(50, 43, 37, 0.62);
+  font-family: "Noto Sans SC", sans-serif;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.storage-directory-ledger__list article p {
+  margin: 0;
+  font-family: "Noto Serif SC", serif;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.storage-directory-ledger__list article > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #56705e;
+  font-family: "Noto Sans SC", sans-serif;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.storage-directory-empty,
+.storage-directory-message,
+.storage-directory-sheet > footer {
+  color: rgba(50, 43, 37, 0.58);
+  font-family: "Noto Sans SC", sans-serif;
+  font-size: 11px;
+}
+.storage-directory-empty {
+  margin: 0;
+  padding: 28px 0;
+}
+.storage-directory-message {
+  margin: 12px 34px 0;
+  color: #56705e;
+}
+.storage-directory-sheet > footer {
+  padding: 18px 34px 24px;
+  letter-spacing: 0.08em;
+}
+
+@media (max-width: 720px) {
+  .storage-directory-backdrop {
+    align-items: end;
+    padding: 0;
+  }
+  .storage-directory-sheet {
+    width: 100%;
+    max-height: 92vh;
+  }
+  .storage-directory-sheet > header,
+  .storage-directory-ledger {
+    padding-left: 22px;
+    padding-right: 22px;
+  }
+  .storage-directory-owner,
+  .storage-directory-location {
+    margin-left: 22px;
+    margin-right: 22px;
+  }
+  .storage-directory-ledger__list article {
+    grid-template-columns: 1fr auto;
+  }
+  .storage-directory-ledger__list article p {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 
 @keyframes realist-wait-image {

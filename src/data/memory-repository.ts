@@ -33,6 +33,12 @@ import {
 } from "@/domain/onboarding";
 import { readVisualSkin, VISUAL_SKIN_STORAGE_KEY } from "@/components/visual-skin";
 import type { Memory, MemoryDraft, Retrospection } from "./types";
+import {
+  nativeArchive,
+  nativeArchiveAvailable,
+  type NativeArchiveStatus,
+  type NativeCommitReceipt,
+} from "./native-archive";
 
 const DB_NAME = "travelarchive-v01";
 const DB_VERSION = 1;
@@ -119,15 +125,27 @@ type ArchiveDB = {
   };
 };
 
-export type StorageMode = "idb" | "local" | "memory";
+export type StorageMode = "native" | "idb" | "local" | "memory";
 
 export type ArchiveStatus = {
   mode: StorageMode;
   persistent: boolean;
+  connected?: boolean;
+  needsSetup?: boolean;
+  needsReconnect?: boolean;
+  archiveId?: string;
+  ownerName?: string;
+  archivePath?: string;
+  defaultArchivePath?: string;
   folderBound: boolean;
   folderSupported: boolean;
   folderName: string;
   personalCount: number;
+  onboardingComplete?: boolean;
+  visitedProvinceNames?: string[];
+  lastCommitAt?: string;
+  health?: string;
+  message?: string;
 };
 
 type RuntimeState = {
@@ -143,6 +161,13 @@ let databasePromise: Promise<IDBPDatabase<ArchiveDB> | null> | undefined;
 let runtime: RuntimeState | null = null;
 let folderHandle: ArchiveDirectoryHandle | null = null;
 let persistQueued: Promise<StorageMode> | null = null;
+let nativeStatus: NativeArchiveStatus | null = null;
+
+async function getNativeStatus(refresh = false) {
+  if (!nativeArchiveAvailable()) return null;
+  if (!nativeStatus || refresh) nativeStatus = await nativeArchive.bootstrap();
+  return nativeStatus;
+}
 
 function tombstones(): string[] {
   try {
@@ -431,10 +456,22 @@ function listedState(state: RuntimeState): Memory[] {
 
 export const memoryRepository = {
   async list(): Promise<Memory[]> {
+    const native = await getNativeStatus();
+    if (native) {
+      if (!native.connected) return DEMO_MEMORIES;
+      return (await nativeArchive.list()).map(listed);
+    }
     const state = await hydrate();
     return listedState(state);
   },
   async save(memory: MemoryDraft): Promise<Memory> {
+    const native = await getNativeStatus();
+    if (native) {
+      if (!native.connected) throw new Error("请先建立你的本地人生档案");
+      const saved = await nativeArchive.save(listed({ ...normalizeMemory(memory), isExample: false }));
+      nativeStatus = await nativeArchive.bootstrap();
+      return listed(saved);
+    }
     const state = await hydrate();
     const normalized = listed({ ...normalizeMemory(memory), isExample: false });
     state.tombs.delete(normalized.id);
@@ -443,6 +480,28 @@ export const memoryRepository = {
     return normalized;
   },
   async appendRetrospection(id: string, text: string): Promise<Memory> {
+    const native = await getNativeStatus();
+    if (native) {
+      const existing = (await nativeArchive.list()).find((memory) => memory.id === id);
+      if (!existing) throw new Error("没有找到这一瞬间");
+      const now = new Date().toISOString();
+      const saved = await nativeArchive.save({
+        ...listed(existing),
+        isExample: false,
+        createdAt: existing.createdAt,
+        updatedAt: now,
+        retrospections: [
+          ...existing.retrospections,
+          {
+            id: `retrospection-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 8)}`,
+            writtenAt: now,
+            text: text.trim(),
+          },
+        ],
+      });
+      nativeStatus = await nativeArchive.bootstrap();
+      return listed(saved);
+    }
     const state = await hydrate();
     const existing = state.memories.get(id);
     if (!existing) throw new Error("没有找到这一瞬间");
@@ -466,16 +525,29 @@ export const memoryRepository = {
     return next;
   },
   async remove(id: string): Promise<void> {
+    const native = await getNativeStatus();
+    if (native) {
+      await nativeArchive.remove(id);
+      nativeStatus = await nativeArchive.bootstrap();
+      return;
+    }
     const state = await hydrate();
     state.memories.delete(id);
     state.tombs = new Set(rememberTomb(id));
     state.mode = await queuePersist(state);
   },
   async flush(): Promise<void> {
+    if (nativeArchiveAvailable()) return;
     if (!runtime) return;
     runtime.mode = await persistState(runtime);
   },
   async exportArchive(): Promise<ArchiveDocument> {
+    const native = await getNativeStatus();
+    if (native?.connected) {
+      const doc = buildArchive(currentProfile([]), personalMemories((await nativeArchive.list()).map(listed)));
+      downloadArchiveFile(doc);
+      return doc;
+    }
     const state = await hydrate();
     const doc = buildArchive(currentProfile(state.tombs), personalMemories(listedState(state)));
     downloadArchiveFile(doc);
@@ -484,6 +556,16 @@ export const memoryRepository = {
   async importArchive(raw: unknown): Promise<{ count: number; profile: ArchiveProfile }> {
     const parsed = typeof raw === "string" ? parseArchive(JSON.parse(raw)) : parseArchive(raw);
     if (!parsed) throw new Error("这不是一份旅行档案");
+    const native = await getNativeStatus();
+    if (native) {
+      if (!native.connected) throw new Error("请先建立你的本地人生档案");
+      const result = await nativeArchive.importV15(parsed);
+      nativeStatus = await nativeArchive.bootstrap();
+      return {
+        count: result.importedCount,
+        profile: parsed.profile,
+      };
+    }
     const state = await hydrate();
     applyProfile(parsed.profile);
     for (const id of parsed.profile.removedIds) {
@@ -498,6 +580,13 @@ export const memoryRepository = {
     return { count: personalMemories(listedState(state)).length, profile: currentProfile(state.tombs) };
   },
   async bindLocalFolder(): Promise<string> {
+    const native = await getNativeStatus();
+    if (native) {
+      const selected = await nativeArchive.chooseDirectory(native.archivePath || native.defaultArchivePath);
+      if (!selected) return native.folderName;
+      nativeStatus = await nativeArchive.open(selected);
+      return nativeStatus.folderName;
+    }
     const handle = await pickArchiveFolder();
     folderHandle = handle;
     const existing = await readFolderArchive(handle);
@@ -510,6 +599,13 @@ export const memoryRepository = {
     return handle.name;
   },
   async reconnectLocalFolder(): Promise<string | null> {
+    const native = await getNativeStatus();
+    if (native) {
+      const selected = await nativeArchive.chooseDirectory(native.archivePath || native.defaultArchivePath);
+      if (!selected) return null;
+      nativeStatus = await nativeArchive.open(selected);
+      return nativeStatus.folderName;
+    }
     const handle = await restoreArchiveFolder(true);
     if (!handle) return null;
     folderHandle = handle;
@@ -519,6 +615,8 @@ export const memoryRepository = {
     return handle.name;
   },
   async status(): Promise<ArchiveStatus> {
+    const native = await getNativeStatus(true);
+    if (native) return native;
     const state = await hydrate();
     let persistent = state.mode !== "memory";
     try {
@@ -534,6 +632,55 @@ export const memoryRepository = {
       folderName: boundFolderName() || folderHandle?.name || "",
       personalCount: personalMemories(listedState(state)).length,
     };
+  },
+  async createNativeArchive(displayName: string, archivePath?: string): Promise<ArchiveStatus> {
+    if (!nativeArchiveAvailable()) throw new Error("当前不是本地应用环境");
+    nativeStatus = await nativeArchive.create(displayName, archivePath);
+    const legacy = readArchiveSnapshot();
+    if (legacy && (legacy.profile.onboardingComplete || personalMemories(legacy.memories).length)) {
+      await nativeArchive.importV15(legacy);
+      nativeStatus = await nativeArchive.bootstrap();
+    }
+    return nativeStatus;
+  },
+  async chooseNativeArchiveDirectory(defaultPath?: string): Promise<string | null> {
+    if (!nativeArchiveAvailable()) return null;
+    return nativeArchive.chooseDirectory(defaultPath);
+  },
+  async openNativeArchive(archivePath: string): Promise<ArchiveStatus> {
+    if (!nativeArchiveAvailable()) throw new Error("当前不是本地应用环境");
+    nativeStatus = await nativeArchive.open(archivePath);
+    return nativeStatus;
+  },
+  async renameOwner(displayName: string): Promise<ArchiveStatus> {
+    if (!nativeArchiveAvailable()) throw new Error("当前不是本地应用环境");
+    nativeStatus = await nativeArchive.renameOwner(displayName);
+    return nativeStatus;
+  },
+  async setVisitedProvinceNames(provinceNames: Iterable<string>): Promise<string[]> {
+    const names = [...provinceNames]
+      .map((name) => String(name).trim())
+      .filter(Boolean);
+    const native = await getNativeStatus();
+    if (native) {
+      if (!native.connected) throw new Error("请先建立你的本地人生档案");
+      nativeStatus = await nativeArchive.setVisitedProvinces(names);
+      return nativeStatus.visitedProvinceNames;
+    }
+    const persisted = writeVisitedProvinceNames(names);
+    if (runtime) runtime.mode = await persistState(runtime);
+    return persisted;
+  },
+  async receipts(): Promise<NativeCommitReceipt[]> {
+    if (!nativeArchiveAvailable()) return [];
+    const native = await getNativeStatus();
+    if (!native?.connected) return [];
+    return nativeArchive.receipts();
+  },
+  async restoreLatestRecovery(): Promise<ArchiveStatus> {
+    if (!nativeArchiveAvailable()) throw new Error("当前不是本地应用环境");
+    nativeStatus = await nativeArchive.restoreLatest();
+    return nativeStatus;
   },
 };
 

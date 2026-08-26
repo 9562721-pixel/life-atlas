@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
-import { Archive, CaretRight, DownloadSimple, MapTrifold, Plus, Question, X } from "@phosphor-icons/react";
+import { Archive, CaretRight, DownloadSimple, HardDrives, MapTrifold, Plus, Question, X } from "@phosphor-icons/react";
 import { MemoryEditor } from "./memory-editor";
 import { GuideSheet } from "./guide-sheet";
+import { StorageDirectorySheet } from "./storage-directory-sheet";
 import { OnboardingPlaces } from "./onboarding-places";
 import { RetrospectionEditor } from "./retrospection-editor";
 import { ProvinceRoom } from "./province-room";
@@ -10,6 +11,7 @@ import { useTransitionDirector } from "./use-transition-director";
 import { readVisualSkin, VISUAL_SKIN_STORAGE_KEY, type VisualSkin } from "./visual-skin";
 import { memoryRepository, SEED_MEMORIES, type ArchiveStatus } from "@/data/memory-repository";
 import type { Memory, MemoryDraft } from "@/data/types";
+import type { NativeCommitReceipt } from "@/data/native-archive";
 import { shortProvinceName, provincePlace, type ProvincePlace } from "@/data/place";
 import { allProvinceRooms } from "@/data/province-rooms";
 import { buildLifeStats, recallCandidate } from "@/domain/memory-insights";
@@ -18,6 +20,7 @@ import {
   initialGate,
   markOnboardingComplete,
   readVisitedProvinceNames,
+  shouldEnterExistingLife,
   writeLastGate,
   writeVisitedProvinceNames,
 } from "@/domain/onboarding";
@@ -152,16 +155,20 @@ function ArchiveIndex({
 
 function SideRail({
   active,
+  ownerName,
   onMap,
   onPages,
   onIndex,
+  onStorage,
   onWrite,
   onGuide,
 }: {
   active: "map" | "pages" | "room";
+  ownerName?: string;
   onMap: () => void;
   onPages?: () => void;
   onIndex: () => void;
+  onStorage: () => void;
   onWrite: () => void;
   onGuide: () => void;
 }) {
@@ -200,6 +207,10 @@ function SideRail({
           <Archive size={19} weight="light" />
           <span>瞬间目录</span>
         </button>
+        <button className="nav-link" type="button" onClick={onStorage}>
+          <HardDrives size={19} weight="light" />
+          <span>存储目录</span>
+        </button>
         <button className="nav-link" type="button" onClick={onWrite}>
           <Plus size={19} weight="light" />
           <span>捕捉瞬间</span>
@@ -210,7 +221,7 @@ function SideRail({
         </button>
       </div>
       <div className="private-label">
-        <span>本地私人档案</span>
+        <span>{ownerName ? `${ownerName}的人生地图` : "本地私人档案"}</span>
         <small>写下的瞬间会留在这台设备</small>
       </div>
     </nav>
@@ -472,16 +483,39 @@ function CoverWait({
   ready,
   progress,
   onContinue,
+  archive,
+  ownerDraft,
+  onOwnerDraft,
+  archivePathDraft,
+  onChooseArchivePath,
+  onReconnectArchive,
+  busy,
+  error,
   visualSkin,
 }: {
   lit?: boolean;
   ready: boolean;
   progress: number;
   onContinue: () => void;
+  archive: ArchiveStatus;
+  ownerDraft: string;
+  onOwnerDraft: (value: string) => void;
+  archivePathDraft: string;
+  onChooseArchivePath: () => void;
+  onReconnectArchive: () => void;
+  busy: boolean;
+  error: string;
   visualSkin: VisualSkin;
 }) {
+  const nativeSetup = archive.mode === "native" && archive.needsSetup;
+  const nativeReconnect = archive.mode === "native" && archive.needsReconnect;
+  const nativeReturning = archive.mode === "native" && archive.connected;
   const realistStatus = ready
-    ? "地图已经亮起"
+    ? nativeReturning
+      ? `${archive.ownerName}，欢迎回到你的人生地图`
+      : nativeSetup
+        ? "这张地图，从你的名字开始"
+        : "地图已经亮起"
     : progress < 48
       ? "整理影像"
       : progress < 82
@@ -499,6 +533,42 @@ function CoverWait({
         <p className="cover-wait__line">
           {visualSkin === "realist" ? realistStatus : "纸正在展开。"}
         </p>
+        {nativeSetup ? (
+          <section className="cover-wait__identity" aria-label="建立本地人生档案">
+            <label htmlFor="life-atlas-owner-name">你的名字是</label>
+            <input
+              id="life-atlas-owner-name"
+              value={ownerDraft}
+              maxLength={24}
+              autoComplete="name"
+              autoFocus
+              onChange={(event) => onOwnerDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && ready && ownerDraft.trim() && !busy) onContinue();
+              }}
+              placeholder="名字或昵称"
+            />
+            <div className="cover-wait__archive-path">
+              <span>档案将保存在</span>
+              <strong>{archivePathDraft || archive.defaultArchivePath || "文稿 / 人生地图 / 我的人生档案"}</strong>
+              <button type="button" onClick={onChooseArchivePath}>更换位置</button>
+            </div>
+            <button className="cover-wait__open-existing" type="button" onClick={onReconnectArchive}>
+              已经有本地档案？打开原档案
+            </button>
+          </section>
+        ) : nativeReconnect ? (
+          <section className="cover-wait__identity">
+            <p>{archive.ownerName ? `${archive.ownerName} 的原档案暂未连接` : "原档案暂未连接"}</p>
+            <button type="button" onClick={onReconnectArchive}>选择原档案文件夹</button>
+          </section>
+        ) : nativeReturning ? (
+          <p className="cover-wait__returning-note">
+            {archive.lastCommitAt
+              ? `上次保存：${new Date(archive.lastCommitAt).toLocaleString("zh-CN", { hour12: false })}`
+              : "你的本地档案已经连接"}
+          </p>
+        ) : null}
         {visualSkin === "archive" ? (
           <ol className="cover-wait__guide">
             <li>远看，是一整张。</li>
@@ -521,9 +591,15 @@ function CoverWait({
             }
           />
         </div>
-        {ready ? (
-          <button className="cover-wait__go is-ready" type="button" onClick={onContinue}>
-            {visualSkin === "realist" ? "查看地图" : "启程"}
+        {error ? <p className="cover-wait__error" role="alert">{error}</p> : null}
+        {ready && !nativeReconnect ? (
+          <button
+            className="cover-wait__go is-ready"
+            type="button"
+            disabled={busy || (nativeSetup && !ownerDraft.trim())}
+            onClick={onContinue}
+          >
+            {busy ? "正在建立档案" : nativeSetup ? "启程" : visualSkin === "realist" ? "查看地图" : "启程"}
           </button>
         ) : (
           <span className="cover-wait__hold" aria-hidden="true" />
@@ -568,6 +644,10 @@ export function TravelArchiveApp() {
     folderName: "",
     personalCount: 0,
   });
+  const [ownerDraft, setOwnerDraft] = useState("");
+  const [archivePathDraft, setArchivePathDraft] = useState("");
+  const [archiveSetupBusy, setArchiveSetupBusy] = useState(false);
+  const [archiveSetupError, setArchiveSetupError] = useState("");
   const enteringRef = useRef(false);
   const coverRef = useRef<HTMLDivElement | null>(null);
   const wantMapRef = useRef(false);
@@ -595,6 +675,8 @@ export function TravelArchiveApp() {
   const [visualSkin, setVisualSkin] = useState<VisualSkin>(readVisualSkin);
   const [skinEditionOpen, setSkinEditionOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [storageDirectoryOpen, setStorageDirectoryOpen] = useState(false);
+  const [storageReceipts, setStorageReceipts] = useState<NativeCommitReceipt[]>([]);
   const [onboardingStage, setOnboardingStage] = useState<OnboardingStage>("places");
   const [onboardingReplay, setOnboardingReplay] = useState(false);
   const [visitedProvinceNames, setVisitedProvinceNames] = useState<Set<string>>(
@@ -666,13 +748,45 @@ export function TravelArchiveApp() {
     const visible = hideExamples ? personal : next;
     setSelectedId(preferredId || visible[visible.length - 1]?.id || null);
     setLoading(false);
-    void memoryRepository.status().then(setArchiveStatus).catch(() => undefined);
+    void memoryRepository
+      .status()
+      .then((status) => {
+        setArchiveStatus(status);
+        if (status.mode === "native" && status.visitedProvinceNames) {
+          setVisitedProvinceNames(new Set(status.visitedProvinceNames.map(shortProvinceName)));
+        }
+      })
+      .catch(() => undefined);
   };
 
   useEffect(() => {
     setExamplesHidden(localStorage.getItem("travelarchive.examples.hidden") === "true");
-    setGate(initialGate());
-    void refreshMemories();
+    void (async () => {
+      try {
+        const status = await memoryRepository.status();
+        setArchiveStatus(status);
+        setArchivePathDraft(status.defaultArchivePath || "");
+        if (status.mode === "native" && status.visitedProvinceNames) {
+          setVisitedProvinceNames(new Set(status.visitedProvinceNames.map(shortProvinceName)));
+        }
+        if (status.mode === "native" && status.connected) {
+          enteringRef.current = true;
+          setWaitProgress(20);
+          setGate("wait");
+        } else {
+          setGate(status.mode === "native" ? "cover" : initialGate());
+        }
+        await refreshMemories();
+      } catch (error) {
+        setLoading(false);
+        setGate("cover");
+        setArchiveSetupError(
+          error instanceof Error
+            ? `本地档案暂时无法读取：${error.message}`
+            : "本地档案暂时无法读取，请重新选择原档案目录",
+        );
+      }
+    })();
   }, []);
 
   useEffect(() => {
@@ -863,10 +977,35 @@ export function TravelArchiveApp() {
     window.setTimeout(() => setCoverFading(false), visualSkin === "realist" ? 1100 : 4200);
   }, [visualSkin]);
 
-  const continueToMap = () => {
+  const continueToMap = async () => {
     if (!warmed) return;
+    let resolvedStatus = archiveStatus;
+    if (archiveStatus.mode === "native" && archiveStatus.needsSetup) {
+      setArchiveSetupBusy(true);
+      setArchiveSetupError("");
+      try {
+        const status = await memoryRepository.createNativeArchive(
+          ownerDraft,
+          archivePathDraft || undefined,
+        );
+        resolvedStatus = status;
+        setArchiveStatus(status);
+        await refreshMemories();
+      } catch (error) {
+        setArchiveSetupError(error instanceof Error ? error.message : String(error));
+        setArchiveSetupBusy(false);
+        return;
+      }
+      setArchiveSetupBusy(false);
+    }
     directTransition("dissolve", () => {
-      if (hasCompletedOnboarding()) {
+      const returningUser = shouldEnterExistingLife({
+        native: resolvedStatus.mode === "native",
+        localCompleted: hasCompletedOnboarding(),
+        nativeOnboardingComplete: resolvedStatus.onboardingComplete,
+        nativePersonalCount: resolvedStatus.personalCount,
+      });
+      if (returningUser) {
         setGate("map");
         return;
       }
@@ -874,6 +1013,29 @@ export function TravelArchiveApp() {
       setOnboardingStage("places");
       setGate("onboarding");
     });
+  };
+
+  const chooseArchivePath = async () => {
+    const selected = await memoryRepository.chooseNativeArchiveDirectory(
+      archivePathDraft || archiveStatus.defaultArchivePath,
+    );
+    if (selected) setArchivePathDraft(selected);
+  };
+
+  const reconnectArchive = async () => {
+    setArchiveSetupBusy(true);
+    setArchiveSetupError("");
+    try {
+      const selected = await memoryRepository.chooseNativeArchiveDirectory(archiveStatus.archivePath);
+      if (!selected) return;
+      const status = await memoryRepository.openNativeArchive(selected);
+      setArchiveStatus(status);
+      await refreshMemories();
+    } catch (error) {
+      setArchiveSetupError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setArchiveSetupBusy(false);
+    }
   };
 
   const chooseVisualSkin = (nextSkin: VisualSkin) => {
@@ -907,10 +1069,15 @@ export function TravelArchiveApp() {
     });
   };
 
-  const continueOnboardingPlaces = () => {
-    const persisted = writeVisitedProvinceNames(visitedProvinceNames);
-    setVisitedProvinceNames(new Set(persisted));
-    void memoryRepository.flush();
+  const continueOnboardingPlaces = async () => {
+    let persisted: string[];
+    try {
+      persisted = await memoryRepository.setVisitedProvinceNames(visitedProvinceNames);
+    } catch {
+      setToast("去过的地方还没有写进本地档案，请再试一次");
+      return;
+    }
+    setVisitedProvinceNames(new Set(persisted.map(shortProvinceName)));
     if (onboardingReplay) {
       directTransition("dissolve", () => {
         setOnboardingReplay(false);
@@ -1113,6 +1280,32 @@ export function TravelArchiveApp() {
     }
   };
 
+  const openStorageDirectory = async () => {
+    try {
+      const [status, receipts] = await Promise.all([
+        memoryRepository.status(),
+        memoryRepository.receipts(),
+      ]);
+      setArchiveStatus(status);
+      setStorageReceipts(receipts);
+      directTransition("paper", () => setStorageDirectoryOpen(true));
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : "存储目录暂时打不开");
+    }
+  };
+
+  const renameArchiveOwner = async (name: string) => {
+    const status = await memoryRepository.renameOwner(name);
+    setArchiveStatus(status);
+  };
+
+  const restoreLatestRecovery = async () => {
+    const status = await memoryRepository.restoreLatestRecovery();
+    setArchiveStatus(status);
+    setStorageReceipts(await memoryRepository.receipts());
+    await refreshMemories();
+  };
+
   const exportArchive = async () => {
     try {
       await memoryRepository.exportArchive();
@@ -1164,17 +1357,17 @@ export function TravelArchiveApp() {
 
   const saveMemory = async (memory: MemoryDraft) => {
     const completesOnboarding = gate === "onboarding" && onboardingStage === "entry";
-    if (completesOnboarding) {
-      markOnboardingComplete();
-      try {
-        localStorage.setItem("travelarchive.examples.hidden", "true");
-      } catch {
-        /* ignore */
-      }
-      setExamplesHidden(true);
-    }
     try {
       const saved = await memoryRepository.save(memory);
+      if (completesOnboarding) {
+        markOnboardingComplete();
+        try {
+          localStorage.setItem("travelarchive.examples.hidden", "true");
+        } catch {
+          /* ignore */
+        }
+        setExamplesHidden(true);
+      }
       await refreshMemories(saved.id);
       await refreshArchiveStatus();
       const visited = new Set(visitedProvinceNames);
@@ -1287,6 +1480,15 @@ export function TravelArchiveApp() {
           onBindFolder={() => void bindArchiveFolder()}
         />
       )}
+      {storageDirectoryOpen && (
+        <StorageDirectorySheet
+          archive={archiveStatus}
+          receipts={storageReceipts}
+          onClose={() => directTransition("paper", () => setStorageDirectoryOpen(false))}
+          onRename={renameArchiveOwner}
+          onRestore={restoreLatestRecovery}
+        />
+      )}
       {(gate === "cover" || gate === "wait" || coverFading) && (
         <CoverGate
           fading={gate !== "cover" || coverFading}
@@ -1300,7 +1502,15 @@ export function TravelArchiveApp() {
           lit={gate === "wait" || coverFading}
           ready={warmed}
           progress={waitProgress}
-          onContinue={continueToMap}
+          onContinue={() => void continueToMap()}
+          archive={archiveStatus}
+          ownerDraft={ownerDraft}
+          onOwnerDraft={setOwnerDraft}
+          archivePathDraft={archivePathDraft}
+          onChooseArchivePath={() => void chooseArchivePath()}
+          onReconnectArchive={() => void reconnectArchive()}
+          busy={archiveSetupBusy}
+          error={archiveSetupError}
           visualSkin={visualSkin}
         />
       )}
@@ -1312,7 +1522,7 @@ export function TravelArchiveApp() {
           visualSkin={visualSkin}
           onToggle={toggleVisitedProvince}
           onClear={() => setVisitedProvinceNames(new Set())}
-          onContinue={continueOnboardingPlaces}
+          onContinue={() => void continueOnboardingPlaces()}
           onClose={
             onboardingReplay
               ? () => {
@@ -1344,9 +1554,11 @@ export function TravelArchiveApp() {
           {gate === "map" ? (
             <SideRail
               active="map"
+              ownerName={archiveStatus.ownerName}
               onMap={() => setGate("map")}
               onPages={turnFromMap}
               onIndex={openIndex}
+              onStorage={() => void openStorageDirectory()}
               onWrite={() => openNewMemory()}
               onGuide={() => directTransition("paper", () => setGuideOpen(true))}
             />
@@ -1382,7 +1594,7 @@ export function TravelArchiveApp() {
                   <span>LIFE ATLAS · 人生目录</span>
                 </div>
                 <div className="atlas-map-intro">
-                  <p>人生目录</p>
+                  <p>{archiveStatus.ownerName ? `${archiveStatus.ownerName}的人生地图` : "人生目录"}</p>
                   <span>地点只是入口，留下的是时间。</span>
                 </div>
                 <i className="archive-light archive-light--map" aria-hidden="true" />
@@ -1436,9 +1648,11 @@ export function TravelArchiveApp() {
             <>
               <SideRail
                 active="room"
+                ownerName={archiveStatus.ownerName}
                 onMap={backToMap}
                 onPages={returnToCarousel}
                 onIndex={openIndex}
+                onStorage={() => void openStorageDirectory()}
                 onWrite={writeInProvince}
                 onGuide={() => directTransition("paper", () => setGuideOpen(true))}
               />

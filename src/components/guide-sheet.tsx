@@ -22,7 +22,9 @@ export function GuideSheet({
   onBindFolder: () => void;
 }) {
   const storageLabel = archive.folderBound
-    ? `已写入本地文件夹${archive.folderName ? ` · ${archive.folderName}` : ""}`
+    ? archive.mode === "native"
+      ? `${archive.ownerName || "你"}的本地档案已校验${archive.folderName ? ` · ${archive.folderName}` : ""}`
+      : `已写入本地文件夹${archive.folderName ? ` · ${archive.folderName}` : ""}`
     : archive.mode === "memory"
       ? "这次打开还保不住，请先导出一份"
       : "已写进这台设备的本地档案";
@@ -85,7 +87,7 @@ export function GuideSheet({
               <UploadSimple size={16} weight="light" />
               导入恢复
             </button>
-            {archive.folderSupported ? (
+            {archive.folderSupported && archive.mode !== "native" ? (
               <button type="button" onClick={onBindFolder}>
                 <FolderOpen size={16} weight="light" />
                 {archive.folderBound ? "更新本地文件夹" : "保存到本地文件夹"}
@@ -93,12 +95,16 @@ export function GuideSheet({
             ) : null}
           </div>
           <small>
-            封装到自己的电脑或手机后，记忆只写在这台设备里。换浏览器、清缓存或重装前，先导出一份。
+            {archive.mode === "native"
+              ? "每次保存都会生成可核对的时间回执；记忆正文、图片与恢复点只写在你选择的本地硬盘目录。"
+              : "封装到自己的电脑或手机后，记忆只写在这台设备里。换浏览器、清缓存或重装前，先导出一份。"}
           </small>
         </section>
         <p className="guide-sheet__privacy">
           <ShieldCheck size={18} weight="light" />
-          内容不会上传。下次打开同一浏览器，档案还在。
+          {archive.mode === "native"
+            ? "内容不会上传。关闭应用后再打开，仍会连接同一份本地档案。"
+            : "内容不会上传。下次打开同一浏览器，档案还在。"}
         </p>
         <button className="guide-sheet__replay" type="button" onClick={onReplayOnboarding}>
           重新选择我去过的地方

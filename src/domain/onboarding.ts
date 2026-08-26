@@ -50,6 +50,21 @@ export function markOnboardingComplete() {
   }
 }
 
+export function shouldEnterExistingLife({
+  native,
+  localCompleted,
+  nativeOnboardingComplete,
+  nativePersonalCount,
+}: {
+  native: boolean;
+  localCompleted: boolean;
+  nativeOnboardingComplete?: boolean;
+  nativePersonalCount?: number;
+}) {
+  if (!native) return localCompleted;
+  return Boolean(nativeOnboardingComplete || (nativePersonalCount || 0) > 0);
+}
+
 export function readLastGate(): PersistedGate | null {
   try {
     const saved = localStorage.getItem(LAST_GATE_STORAGE_KEY) || sessionStorage.getItem("atlas.gate");

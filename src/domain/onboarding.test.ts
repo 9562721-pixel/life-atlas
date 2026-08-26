@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildArchive, emptyArchiveProfile, snapshotHasPersonalLife } from "../data/archive-document.ts";
-import { normalizeVisitedProvinceNames } from "./onboarding.ts";
+import { normalizeVisitedProvinceNames, shouldEnterExistingLife } from "./onboarding.ts";
 import type { Memory } from "../data/types.ts";
 
 test("visited province choices are trimmed, de-duplicated, and stable", () => {
@@ -13,6 +13,27 @@ test("visited province choices are trimmed, de-duplicated, and stable", () => {
 
 test("invalid stored choices safely become an empty selection", () => {
   assert.deepEqual(normalizeVisitedProvinceNames({ 广东: true }), []);
+});
+
+test("a new native archive never inherits a stale browser onboarding flag", () => {
+  assert.equal(
+    shouldEnterExistingLife({
+      native: true,
+      localCompleted: true,
+      nativeOnboardingComplete: false,
+      nativePersonalCount: 0,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldEnterExistingLife({
+      native: true,
+      localCompleted: false,
+      nativeOnboardingComplete: true,
+      nativePersonalCount: 0,
+    }),
+    true,
+  );
 });
 
 test("a saved personal page counts as a life already begun", () => {

@@ -1,4 +1,5 @@
 node_modules
+src-tauri/target
 dist
 .output
 .vinxi
@@ -12,7 +13,8 @@ dist
 artifacts
 attachments
 screenshots
-.grok
+.grok/*
+!.grok/app-env.json
 AGENTS.md
 AGENTS.project.md
 .node_modules.lock
