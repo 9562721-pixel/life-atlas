@@ -194,6 +194,29 @@ pub struct ImportResult {
     pub import_id: String,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AdministrativeCatalogue {
+    provinces: Vec<AdministrativeProvince>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AdministrativeProvince {
+    code: String,
+    name: String,
+    cities: Vec<AdministrativeCity>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AdministrativeCity {
+    code: String,
+    name: String,
+    lat: f64,
+    lng: f64,
+}
+
 pub struct ArchiveEngine;
 
 impl ArchiveEngine {
@@ -471,8 +494,7 @@ impl ArchiveEngine {
 
         let mut requested = province_names
             .into_iter()
-            .map(|name| province_ref(&name))
-            .filter(|province| province.display_name != "未注明省份")
+            .filter_map(|name| strict_province_ref(&name))
             .collect::<Vec<_>>();
         requested.sort_by(|a, b| a.geo_id.cmp(&b.geo_id));
         requested.dedup_by(|a, b| a.geo_id == b.geo_id);
@@ -616,10 +638,11 @@ fn save_memory_with_action(
 ) -> ArchiveResult<Value> {
     let _lock = lock_archive(root)?;
     recover_pending_locked(root)?;
-    validate_memory(&memory)?;
     let object = memory
         .as_object_mut()
         .ok_or_else(|| ArchiveError::Message("记忆不是可保存的对象".into()))?;
+    normalize_china_location(object)?;
+    validate_memory_object(object)?;
     let memory_id = object
         .get("id")
         .and_then(Value::as_str)
@@ -817,6 +840,10 @@ fn validate_memory(value: &Value) -> ArchiveResult<()> {
     let object = value
         .as_object()
         .ok_or_else(|| ArchiveError::Message("记忆不是可保存的对象".into()))?;
+    validate_memory_object(object)
+}
+
+fn validate_memory_object(object: &Map<String, Value>) -> ArchiveResult<()> {
     let city = object
         .get("city")
         .and_then(Value::as_str)
@@ -831,6 +858,106 @@ fn validate_memory(value: &Value) -> ArchiveResult<()> {
     if city.is_empty() && title.is_empty() {
         return Err(ArchiveError::Message("记忆至少需要一个地点或一句话".into()));
     }
+    Ok(())
+}
+
+fn administrative_catalogue() -> ArchiveResult<AdministrativeCatalogue> {
+    serde_json::from_str(include_str!(
+        "../../src/data/china-administrative-divisions.generated.json"
+    ))
+    .map_err(ArchiveError::from)
+}
+
+fn short_place_name(value: &str) -> String {
+    let mut name = value.trim().to_owned();
+    for suffix in ["特别行政区", "自治州", "自治区", "地区", "省", "市", "盟"] {
+        if name.ends_with(suffix) {
+            name.truncate(name.len() - suffix.len());
+            break;
+        }
+    }
+    name
+}
+
+fn normalize_china_location(object: &mut Map<String, Value>) -> ArchiveResult<()> {
+    let country = object
+        .get("country")
+        .and_then(Value::as_str)
+        .unwrap_or("中国");
+    if !(country.contains('中') && country.contains('国')) {
+        return Ok(());
+    }
+
+    let deleted = object
+        .get("_deleted")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let catalogue = administrative_catalogue()?;
+    let requested_province_code = object
+        .get("provinceCode")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let requested_province_name = object
+        .get("province")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let province_prefix = province_code(requested_province_name);
+    let province = catalogue.provinces.iter().find(|province| {
+        (!requested_province_code.is_empty()
+            && (province.code == requested_province_code
+                || province.code.starts_with(requested_province_code)))
+            || province_prefix
+                .map(|prefix| province.code.starts_with(prefix))
+                .unwrap_or(false)
+    });
+    let Some(province) = province else {
+        if deleted {
+            return Ok(());
+        }
+        return Err(ArchiveError::Message(
+            "省份无效，请从省级地区列表中重新选择".into(),
+        ));
+    };
+
+    let requested_city_code = object
+        .get("cityCode")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let requested_city_name = object
+        .get("city")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let city_query = short_place_name(requested_city_name);
+    let city_matches = province
+        .cities
+        .iter()
+        .filter(|city| {
+            (!requested_city_code.is_empty() && city.code == requested_city_code)
+                || (!city_query.is_empty()
+                    && (short_place_name(&city.name) == city_query
+                        || (city_query.chars().count() >= 2 && city.name.starts_with(&city_query))))
+        })
+        .collect::<Vec<_>>();
+    if city_matches.len() != 1 {
+        if deleted {
+            return Ok(());
+        }
+        return Err(ArchiveError::Message(format!(
+            "城市与{}不匹配，请重新选择",
+            province.name
+        )));
+    }
+    let city = city_matches[0];
+    object.insert("provinceCode".into(), Value::String(province.code.clone()));
+    object.insert("province".into(), Value::String(province.name.clone()));
+    object.insert("cityCode".into(), Value::String(city.code.clone()));
+    object.insert("city".into(), Value::String(city.name.clone()));
+    object.insert("lat".into(), json!(city.lat));
+    object.insert("lng".into(), json!(city.lng));
     Ok(())
 }
 
@@ -1331,6 +1458,9 @@ fn memory_directory(memory_id: &str, object: &Map<String, Value>) -> String {
 }
 
 fn province_ref(name: &str) -> ProvinceRef {
+    if let Some(province) = strict_province_ref(name) {
+        return province;
+    }
     let display_name = if name.trim().is_empty() {
         "未注明省份"
     } else {
@@ -1351,46 +1481,57 @@ fn province_ref(name: &str) -> ProvinceRef {
     }
 }
 
+fn strict_province_ref(name: &str) -> Option<ProvinceRef> {
+    province_definition(name).map(|(code, display_name)| ProvinceRef {
+        geo_id: format!("cn:province:{code}"),
+        display_name: display_name.into(),
+    })
+}
+
 fn province_code(name: &str) -> Option<&'static str> {
+    province_definition(name).map(|(code, _)| code)
+}
+
+fn province_definition(name: &str) -> Option<(&'static str, &'static str)> {
     let value = name.trim();
     [
-        ("北京", "11"),
-        ("天津", "12"),
-        ("河北", "13"),
-        ("山西", "14"),
-        ("内蒙古", "15"),
-        ("辽宁", "21"),
-        ("吉林", "22"),
-        ("黑龙江", "23"),
-        ("上海", "31"),
-        ("江苏", "32"),
-        ("浙江", "33"),
-        ("安徽", "34"),
-        ("福建", "35"),
-        ("江西", "36"),
-        ("山东", "37"),
-        ("河南", "41"),
-        ("湖北", "42"),
-        ("湖南", "43"),
-        ("广东", "44"),
-        ("广西", "45"),
-        ("海南", "46"),
-        ("重庆", "50"),
-        ("四川", "51"),
-        ("贵州", "52"),
-        ("云南", "53"),
-        ("西藏", "54"),
-        ("陕西", "61"),
-        ("甘肃", "62"),
-        ("青海", "63"),
-        ("宁夏", "64"),
-        ("新疆", "65"),
-        ("台湾", "71"),
-        ("香港", "81"),
-        ("澳门", "82"),
+        ("北京", "北京市", "11"),
+        ("天津", "天津市", "12"),
+        ("河北", "河北省", "13"),
+        ("山西", "山西省", "14"),
+        ("内蒙古", "内蒙古自治区", "15"),
+        ("辽宁", "辽宁省", "21"),
+        ("吉林", "吉林省", "22"),
+        ("黑龙江", "黑龙江省", "23"),
+        ("上海", "上海市", "31"),
+        ("江苏", "江苏省", "32"),
+        ("浙江", "浙江省", "33"),
+        ("安徽", "安徽省", "34"),
+        ("福建", "福建省", "35"),
+        ("江西", "江西省", "36"),
+        ("山东", "山东省", "37"),
+        ("河南", "河南省", "41"),
+        ("湖北", "湖北省", "42"),
+        ("湖南", "湖南省", "43"),
+        ("广东", "广东省", "44"),
+        ("广西", "广西壮族自治区", "45"),
+        ("海南", "海南省", "46"),
+        ("重庆", "重庆市", "50"),
+        ("四川", "四川省", "51"),
+        ("贵州", "贵州省", "52"),
+        ("云南", "云南省", "53"),
+        ("西藏", "西藏自治区", "54"),
+        ("陕西", "陕西省", "61"),
+        ("甘肃", "甘肃省", "62"),
+        ("青海", "青海省", "63"),
+        ("宁夏", "宁夏回族自治区", "64"),
+        ("新疆", "新疆维吾尔自治区", "65"),
+        ("台湾", "台湾省", "71"),
+        ("香港", "香港特别行政区", "81"),
+        ("澳门", "澳门特别行政区", "82"),
     ]
     .into_iter()
-    .find_map(|(prefix, code)| value.starts_with(prefix).then_some(code))
+    .find_map(|(short, full, code)| (value == short || value == full).then_some((code, full)))
 }
 
 fn archive_embedded_media(
@@ -1535,7 +1676,9 @@ fn apply_import_profile(root: &Path, profile: &Value) -> ArchiveResult<()> {
         .map(|visit| visit.geo_id.clone())
         .collect();
     for name in names.iter().filter_map(Value::as_str) {
-        let province = province_ref(name);
+        let Some(province) = strict_province_ref(name) else {
+            continue;
+        };
         if existing.insert(province.geo_id.clone()) {
             visited.visits.push(Visit {
                 geo_id: province.geo_id,
@@ -1657,8 +1800,32 @@ mod tests {
             .unwrap();
         assert_eq!(saved.province.as_ref().unwrap().geo_id, "cn:province:44");
         assert_eq!(saved.status, "verified");
+        assert_eq!(memories[0]["provinceCode"], "440000");
+        assert_eq!(memories[0]["cityCode"], "440100");
         let reopened = ArchiveEngine::bootstrap(&state, &root).unwrap();
         assert_eq!(reopened.personal_count, 1);
+    }
+
+    #[test]
+    fn delete_hides_memory_after_reopen_and_keeps_a_verified_receipt() {
+        let dir = tempdir().unwrap();
+        let root = dir.path().join("archive");
+        let state = dir.path().join("state");
+        ArchiveEngine::create(&root, &state, "小林").unwrap();
+        ArchiveEngine::save_memory(&root, sample_memory("memory-delete", "广东省")).unwrap();
+
+        ArchiveEngine::remove_memory(&root, "memory-delete").unwrap();
+
+        assert!(ArchiveEngine::list_memories(&root).unwrap().is_empty());
+        let deleted = ArchiveEngine::list_receipts(&root)
+            .unwrap()
+            .into_iter()
+            .find(|receipt| receipt.action == "memory.deleted")
+            .unwrap();
+        assert_eq!(deleted.memory_id.as_deref(), Some("memory-delete"));
+        assert_eq!(deleted.status, "verified");
+        let reopened = ArchiveEngine::bootstrap(&state, &root).unwrap();
+        assert_eq!(reopened.personal_count, 0);
     }
 
     #[test]
@@ -1691,12 +1858,12 @@ mod tests {
         )
         .unwrap();
         assert_eq!(first.archive_id, updated.archive_id);
-        assert_eq!(updated.visited_province_names, vec!["福建省", "广东"]);
+        assert_eq!(updated.visited_province_names, vec!["福建省", "广东省"]);
         assert!(!updated.onboarding_complete);
         assert_eq!(updated.personal_count, 0);
 
         let reopened = ArchiveEngine::bootstrap(&state, &root).unwrap();
-        assert_eq!(reopened.visited_province_names, vec!["福建省", "广东"]);
+        assert_eq!(reopened.visited_province_names, vec!["福建省", "广东省"]);
         assert!(
             ArchiveEngine::list_receipts(&root)
                 .unwrap()
@@ -1821,5 +1988,23 @@ mod tests {
                 .unwrap()
                 .starts_with("data:image/png;base64,")
         );
+    }
+
+    #[test]
+    fn rejects_unknown_or_mismatched_china_locations_before_commit() {
+        let dir = tempdir().unwrap();
+        let root = dir.path().join("archive");
+        let state = dir.path().join("state");
+        ArchiveEngine::create(&root, &state, "小林").unwrap();
+
+        let unknown = ArchiveEngine::save_memory(&root, sample_memory("unknown", "123456"));
+        assert!(unknown.unwrap_err().to_string().contains("省份无效"));
+
+        let mismatch = ArchiveEngine::save_memory(&root, sample_memory("mismatch", "四川省"));
+        assert!(mismatch.unwrap_err().to_string().contains("不匹配"));
+
+        assert!(ArchiveEngine::list_memories(&root).unwrap().is_empty());
+        assert!(read_visited(&root).unwrap().visits.is_empty());
+        assert!(province_code("四川123").is_none());
     }
 }

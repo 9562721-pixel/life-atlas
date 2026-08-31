@@ -7,7 +7,9 @@ export type Retrospection = {
 export type Memory = {
   id: string;
   city: string;
+  cityCode?: string;
   province: string;
+  provinceCode?: string;
   country: string;
   lat: number;
   lng: number;

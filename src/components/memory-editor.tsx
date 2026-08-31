@@ -2,23 +2,22 @@ import { useEffect, useState } from "react";
 import { Check, Copy, Image as ImageIcon, Sparkle, Trash, X } from "@phosphor-icons/react";
 import type { Memory, MemoryDraft } from "@/data/types";
 import { AI_ORGANIZER_PROMPT, parseAiMomentImport } from "@/data/ai-moment-import";
+import {
+  CHINA_PROVINCES,
+  citiesForProvince,
+  findCity,
+  findProvince,
+  resolveAdministrativeLocation,
+} from "@/data/china-administrative-divisions";
 import { shortProvinceName } from "@/data/place";
 import { rinkoReshoot } from "@/lib/rinko-reshoot";
 import { preparePhoto } from "@/lib/prepare-photo";
 
-const CITY_PRESETS: Record<string, { province: string; lat: number; lng: number }> = {
-  广州: { province: "广东省", lat: 23.1291, lng: 113.2644 },
-  北京: { province: "北京市", lat: 39.9042, lng: 116.4074 },
-  大理: { province: "云南省", lat: 25.6065, lng: 100.2676 },
-  哈尔滨: { province: "黑龙江省", lat: 45.8038, lng: 126.5349 },
-  上海: { province: "上海市", lat: 31.2304, lng: 121.4737 },
-  成都: { province: "四川省", lat: 30.5728, lng: 104.0668 },
-  杭州: { province: "浙江省", lat: 30.2741, lng: 120.1551 },
-};
-
 const EMPTY_MEMORY: MemoryDraft = {
   city: "",
+  cityCode: "",
   province: "",
+  provinceCode: "",
   country: "中国",
   lat: 35,
   lng: 104,
@@ -84,14 +83,20 @@ export function MemoryEditor({
   const [reshot, setReshot] = useState(false);
   const [aiResult, setAiResult] = useState("");
   const [aiError, setAiError] = useState("");
+  const [locationError, setLocationError] = useState("");
+  const [contentError, setContentError] = useState("");
   const [promptCopied, setPromptCopied] = useState(false);
   const isEditing = Boolean(initialMemory?.id);
 
   useEffect(() => {
-    setForm(initialMemory ? { ...EMPTY_MEMORY, ...initialMemory } : EMPTY_MEMORY);
+    const next = initialMemory ? { ...EMPTY_MEMORY, ...initialMemory } : EMPTY_MEMORY;
+    const location = resolveAdministrativeLocation(next);
+    setForm(location ? { ...next, ...location } : next);
     setReshot(false);
     setAiResult("");
     setAiError("");
+    setLocationError("");
+    setContentError("");
     setPromptCopied(false);
   }, [initialMemory]);
 
@@ -99,15 +104,30 @@ export function MemoryEditor({
     setForm((current) => ({ ...current, [key]: value }));
   };
 
-  const handleCityChange = (city: string) => {
-    const preset = CITY_PRESETS[city];
+  const handleProvinceChange = (provinceCode: string) => {
+    const province = findProvince(undefined, provinceCode);
     setForm((current) => ({
       ...current,
-      city,
-      province: preset?.province || current.province,
-      lat: preset?.lat ?? current.lat,
-      lng: preset?.lng ?? current.lng,
+      provinceCode: province?.code || "",
+      province: province?.name || "",
+      cityCode: "",
+      city: "",
+      lat: province?.lat ?? current.lat,
+      lng: province?.lng ?? current.lng,
     }));
+    setLocationError("");
+  };
+
+  const handleCityChange = (cityCode: string) => {
+    const city = findCity(form.provinceCode || "", undefined, cityCode);
+    setForm((current) => ({
+      ...current,
+      cityCode: city?.code || "",
+      city: city?.name || "",
+      lat: city?.lat ?? current.lat,
+      lng: city?.lng ?? current.lng,
+    }));
+    setLocationError("");
   };
 
   const handleImage = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -128,17 +148,27 @@ export function MemoryEditor({
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const province = (form.province ?? "").trim();
-    const city = form.city.trim() || shortProvinceName(province);
+    const location = resolveAdministrativeLocation(form);
+    if (!location) {
+      setLocationError("请先从列表中选择省，再选择对应的市（地区）");
+      return;
+    }
+    if (!form.story?.trim() && !form.oneLine?.trim()) {
+      setContentError("请至少写下一个画面或一句话，再收下这一页");
+      return;
+    }
+    const { city } = location;
     const oneLine =
       form.oneLine?.trim() ||
       form.title.trim() ||
       form.story?.trim().split("\n")[0] ||
       `${city}的瞬间`;
-    if (!province || !city) return;
     setSaving(true);
-    await onSave({ ...form, province, city, title: oneLine, oneLine });
-    setSaving(false);
+    try {
+      await onSave({ ...form, ...location, title: oneLine, oneLine });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const copyOrganizerPrompt = async () => {
@@ -153,19 +183,119 @@ export function MemoryEditor({
   const importAiResult = (value = aiResult) => {
     try {
       const imported = parseAiMomentImport(value);
-      const preset = CITY_PRESETS[imported.city];
+      const location = resolveAdministrativeLocation(imported);
       setForm((current) => ({
         ...current,
         ...imported,
-        province: imported.province || preset?.province || current.province,
-        lat: preset?.lat ?? current.lat,
-        lng: preset?.lng ?? current.lng,
+        ...(location || {
+          province: "",
+          provinceCode: "",
+          city: "",
+          cityCode: "",
+        }),
       }));
-      setAiError("");
+      setAiError(location ? "" : "文字内容已经导入，但地点没有自动写入。请在下方重新选择省和市。");
+      setLocationError(location ? "" : "请确认 AI 内容对应的省和市");
     } catch (error) {
       setAiError(error instanceof Error ? error.message : "这份结果还不能导入。");
     }
   };
+
+  const cityOptions = citiesForProvince(form.provinceCode || "");
+  const basicRouteReady = Boolean(
+    resolveAdministrativeLocation(form) && (form.story?.trim() || form.oneLine?.trim()),
+  );
+
+  const organizerCard = !isEditing ? (
+    <details
+      className={`organizer-import organizer-import--try ${basicRouteReady ? "is-ready" : "is-waiting"}`}
+    >
+      <summary>
+        <span>
+          <Sparkle size={16} weight="light" />
+          {basicRouteReady
+            ? "基础记录已经写好，可以让 AI 帮你整理"
+            : "先写基础记录，再试试 AI 整理"}
+        </span>
+        <small>{basicRouteReady ? "尝鲜 · 可跳过" : "第二条路线"}</small>
+      </summary>
+      <div className="organizer-import__body">
+        <p className="organizer-import__tutorial-note">
+          把提示词发给你常用的 AI（例如豆包、元宝等），它只负责整理，不限制你使用哪一种。
+        </p>
+        {tutorial ? (
+          <ol className="organizer-import__walkthrough">
+            <li>
+              <strong>复制提示词，发给 AI</strong>
+              <span>AI 不会立刻给出代码，而会先用一句人话请你讲讲这段回忆。</span>
+            </li>
+            <li>
+              <strong>用一整段话回答</strong>
+              <span>地点、心情、画面和同行的人，想到什么就说什么，不必整理。</span>
+            </li>
+            <li>
+              <strong>复制 AI 整理好的完整代码</strong>
+              <span>它会在代码后明确提醒你复制，再回到这里粘贴并导入。</span>
+            </li>
+          </ol>
+        ) : null}
+        {tutorial ? (
+          <div className="organizer-import__conversation" aria-label="AI 对话示意">
+            <p>
+              <strong>AI 会先问</strong>
+              请用一整段文字，说说你想记录的地点、当时的心情、记得的画面、同行的人，以及为什么它让你印象深刻。
+            </p>
+            <p>
+              <strong>整理完成后会提醒</strong>
+              请复制上面的完整代码，回到“人生地图”，粘贴到“AI 整理结果”框。
+            </p>
+          </div>
+        ) : null}
+        <button
+          className="secondary-button"
+          type="button"
+          onClick={() => void copyOrganizerPrompt()}
+        >
+          <Copy size={15} weight="light" />
+          {promptCopied ? "提示词已复制" : "复制整理提示词"}
+        </button>
+        {tutorial && !aiResult ? (
+          <button
+            className="secondary-button organizer-import__example"
+            type="button"
+            onClick={() => setAiResult(TUTORIAL_AI_RESULT)}
+          >
+            放入一份示例整理结果
+          </button>
+        ) : null}
+        <textarea
+          value={aiResult}
+          onChange={(event) => setAiResult(event.target.value)}
+          placeholder="粘贴 AI 返回的完整代码"
+          rows={5}
+          aria-label="AI 整理结果"
+        />
+        {aiError ? (
+          <p className="organizer-import__error" role="alert">
+            {aiError}
+          </p>
+        ) : null}
+        <button
+          className="secondary-button"
+          type="button"
+          onClick={() => importAiResult()}
+          disabled={!aiResult.trim()}
+        >
+          一键导入到表单
+        </button>
+        <p className="organizer-import__disclaimer">
+          {tutorial
+            ? "导入只会填写下面的表单；只有点击“收下这一页”才会写入你的档案。"
+            : "导入后仍可逐项修改，只有点击“收下这一页”才会保存。"}
+        </p>
+      </div>
+    </details>
+  ) : null;
 
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
@@ -199,32 +329,47 @@ export function MemoryEditor({
               先按平常的方式写：选地方，记下那个画面，再留一句自己的话。写到“原因”，普通流程就完成了。
             </p>
           ) : null}
+          {organizerCard}
           <div className="form-row form-row--two">
             <label>
-              <span>地方</span>
-              <input
-                list="city-presets"
-                value={form.city}
-                onChange={(event) => handleCityChange(event.target.value)}
-                placeholder="一座城，或一个更小的名字"
-                required={false}
-              />
-              <datalist id="city-presets">
-                {Object.keys(CITY_PRESETS).map((city) => (
-                  <option value={city} key={city} />
+              <span>省</span>
+              <select
+                value={form.provinceCode || ""}
+                onChange={(event) => handleProvinceChange(event.target.value)}
+                required
+              >
+                <option value="">请先选择省级地区</option>
+                {CHINA_PROVINCES.map((province) => (
+                  <option value={province.code} key={province.code}>
+                    {province.name}
+                  </option>
                 ))}
-              </datalist>
+              </select>
             </label>
             <label>
-              <span>省</span>
-              <input
-                value={form.province}
-                onChange={(event) => update("province", event.target.value)}
-                placeholder="纸上的那一块"
+              <span>市（地区）</span>
+              <select
+                value={form.cityCode || ""}
+                onChange={(event) => handleCityChange(event.target.value)}
+                disabled={!form.provinceCode}
                 required
-              />
+              >
+                <option value="">
+                  {form.provinceCode ? "请选择市或地区" : "选择省后才能继续"}
+                </option>
+                {cityOptions.map((city) => (
+                  <option value={city.code} key={city.code}>
+                    {city.name}
+                  </option>
+                ))}
+              </select>
             </label>
           </div>
+          {locationError ? (
+            <p className="location-field-error" role="alert">
+              {locationError}
+            </p>
+          ) : null}
           <label>
             <span>那时</span>
             <input
@@ -237,7 +382,10 @@ export function MemoryEditor({
             <span>瞬 · 那个画面</span>
             <textarea
               value={form.story}
-              onChange={(event) => update("story", event.target.value)}
+              onChange={(event) => {
+                update("story", event.target.value);
+                if (event.target.value.trim()) setContentError("");
+              }}
               placeholder="气味、脚步、那一阵冷或热。不用写完整。"
               rows={5}
             />
@@ -247,7 +395,10 @@ export function MemoryEditor({
               <span>一句话</span>
               <input
                 value={form.oneLine}
-                onChange={(event) => update("oneLine", event.target.value)}
+                onChange={(event) => {
+                  update("oneLine", event.target.value);
+                  if (event.target.value.trim()) setContentError("");
+                }}
                 placeholder="最接近当时的原话"
               />
             </label>
@@ -260,6 +411,11 @@ export function MemoryEditor({
               />
             </label>
           </div>
+          {contentError ? (
+            <p className="location-field-error" role="alert">
+              {contentError}
+            </p>
+          ) : null}
           <div className="form-row form-row--two">
             <label>
               <span>我的评价</span>
@@ -278,92 +434,6 @@ export function MemoryEditor({
               />
             </label>
           </div>
-          {!isEditing && (
-            <details className="organizer-import organizer-import--try">
-              <summary>
-                <span>
-                  <Sparkle size={16} weight="light" />
-                  {tutorial ? "想更快一点？试试 AI 一键整理" : "让自己的 AI 帮我整理"}
-                </span>
-                <small>{tutorial ? "尝鲜 · 可跳过" : "可选"}</small>
-              </summary>
-              <div className="organizer-import__body">
-                <p className="organizer-import__tutorial-note">
-                  把提示词发给你常用的 AI（例如豆包、元宝等），它只负责整理，不限制你使用哪一种。
-                </p>
-                {tutorial ? (
-                  <ol className="organizer-import__walkthrough">
-                    <li>
-                      <strong>复制提示词，发给 AI</strong>
-                      <span>AI 不会立刻给出代码，而会先用一句人话请你讲讲这段回忆。</span>
-                    </li>
-                    <li>
-                      <strong>用一整段话回答</strong>
-                      <span>地点、心情、画面和同行的人，想到什么就说什么，不必整理。</span>
-                    </li>
-                    <li>
-                      <strong>复制 AI 整理好的完整代码</strong>
-                      <span>它会在代码后明确提醒你复制，再回到这里粘贴并导入。</span>
-                    </li>
-                  </ol>
-                ) : null}
-                {tutorial ? (
-                  <div className="organizer-import__conversation" aria-label="AI 对话示意">
-                    <p>
-                      <strong>AI 会先问</strong>
-                      请用一整段文字，说说你想记录的地点、当时的心情、记得的画面、同行的人，以及为什么它让你印象深刻。
-                    </p>
-                    <p>
-                      <strong>整理完成后会提醒</strong>
-                      请复制上面的完整代码，回到“人生地图”，粘贴到“AI 整理结果”框。
-                    </p>
-                  </div>
-                ) : null}
-                <button
-                  className="secondary-button"
-                  type="button"
-                  onClick={() => void copyOrganizerPrompt()}
-                >
-                  <Copy size={15} weight="light" />
-                  {promptCopied ? "提示词已复制" : "复制整理提示词"}
-                </button>
-                {tutorial && !aiResult ? (
-                  <button
-                    className="secondary-button organizer-import__example"
-                    type="button"
-                    onClick={() => setAiResult(TUTORIAL_AI_RESULT)}
-                  >
-                    放入一份示例整理结果
-                  </button>
-                ) : null}
-                <textarea
-                  value={aiResult}
-                  onChange={(event) => setAiResult(event.target.value)}
-                  placeholder="粘贴 AI 返回的完整代码"
-                  rows={5}
-                  aria-label="AI 整理结果"
-                />
-                {aiError ? (
-                  <p className="organizer-import__error" role="alert">
-                    {aiError}
-                  </p>
-                ) : null}
-                <button
-                  className="secondary-button"
-                  type="button"
-                  onClick={() => importAiResult()}
-                  disabled={!aiResult.trim()}
-                >
-                  一键导入到表单
-                </button>
-                <p className="organizer-import__disclaimer">
-                  {tutorial
-                    ? "导入只会填写上面的表单；只有点击“收下这一页”才会写入你的档案。"
-                    : "导入后仍可逐项修改，只有点击“收下这一页”才会保存。"}
-                </p>
-              </div>
-            </details>
-          )}
           <div className="photo-picker">
             {form.cover ? (
               <img src={form.cover} alt="待保存的贴图" className="photo-picker__print" />

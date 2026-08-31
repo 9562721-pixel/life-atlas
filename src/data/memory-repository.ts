@@ -33,6 +33,7 @@ import {
 } from "@/domain/onboarding";
 import { readVisualSkin, VISUAL_SKIN_STORAGE_KEY } from "@/components/visual-skin";
 import type { Memory, MemoryDraft, Retrospection } from "./types";
+import { resolveAdministrativeLocation } from "./china-administrative-divisions";
 import {
   nativeArchive,
   nativeArchiveAvailable,
@@ -244,10 +245,13 @@ function asRetrospections(value: unknown): Retrospection[] {
 
 function normalizeMemory(input: MemoryDraft): Memory {
   const now = new Date().toISOString();
+  const location = resolveAdministrativeLocation(input);
   return {
     id: input.id || `memory-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 10)}`,
-    city: input.city.trim(),
-    province: (input.province ?? "").trim(),
+    city: location?.city || input.city.trim(),
+    cityCode: location?.cityCode || input.cityCode,
+    province: location?.province || (input.province ?? "").trim(),
+    provinceCode: location?.provinceCode || input.provinceCode,
     country: input.country?.trim() || "中国",
     lat: Number(input.lat) || 35,
     lng: Number(input.lng) || 104,
@@ -465,6 +469,9 @@ export const memoryRepository = {
     return listedState(state);
   },
   async save(memory: MemoryDraft): Promise<Memory> {
+    if (!resolveAdministrativeLocation(memory)) {
+      throw new Error("请从列表中依次选择省和市，确认地点后才能保存");
+    }
     const native = await getNativeStatus();
     if (native) {
       if (!native.connected) throw new Error("请先建立你的本地人生档案");

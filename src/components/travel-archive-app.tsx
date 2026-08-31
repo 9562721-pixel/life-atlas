@@ -82,25 +82,35 @@ function ArchiveIndex({
 }) {
   const stats = buildLifeStats(memories);
   const recall = recallCandidate(memories);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    closeButtonRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
       <section
         className="index-dialog"
         role="dialog"
         aria-modal="true"
+        aria-labelledby="archive-index-title"
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="dialog-header">
           <div>
             <p className="eyebrow">我的档案目录</p>
-            <h2>留下的人生瞬间</h2>
+            <h2 id="archive-index-title">留下的人生瞬间</h2>
           </div>
           <div className="dialog-header__tools">
             <button className="text-action" type="button" onClick={onExport}>
               <DownloadSimple size={16} weight="light" />
               导出备份
             </button>
-            <button className="icon-button" type="button" onClick={onClose} aria-label="关闭档案目录">
+            <button ref={closeButtonRef} className="icon-button" type="button" onClick={onClose} aria-label="关闭档案目录">
               <X size={22} weight="light" />
             </button>
           </div>
@@ -189,6 +199,8 @@ function SideRail({
           className={active === "map" ? "nav-link nav-link--active" : "nav-link"}
           type="button"
           onClick={onMap}
+          aria-label="中国地图"
+          title="中国地图"
         >
           <MapTrifold size={19} weight="light" />
           <span>中国地图</span>
@@ -198,24 +210,26 @@ function SideRail({
             className={active === "pages" ? "nav-link nav-link--active" : "nav-link"}
             type="button"
             onClick={onPages}
+            aria-label="翻开各省"
+            title="翻开各省"
           >
             <CaretRight size={19} weight="light" />
             <span>翻开各省</span>
           </button>
         ) : null}
-        <button className="nav-link" type="button" onClick={onIndex}>
+        <button className="nav-link" type="button" onClick={onIndex} aria-label="瞬间目录" title="瞬间目录">
           <Archive size={19} weight="light" />
           <span>瞬间目录</span>
         </button>
-        <button className="nav-link" type="button" onClick={onStorage}>
+        <button className="nav-link" type="button" onClick={onStorage} aria-label="存储目录" title="存储目录">
           <HardDrives size={19} weight="light" />
           <span>存储目录</span>
         </button>
-        <button className="nav-link" type="button" onClick={onWrite}>
+        <button className="nav-link" type="button" onClick={onWrite} aria-label="捕捉瞬间" title="捕捉瞬间">
           <Plus size={19} weight="light" />
           <span>捕捉瞬间</span>
         </button>
-        <button className="nav-link" type="button" onClick={onGuide}>
+        <button className="nav-link" type="button" onClick={onGuide} aria-label="使用指南" title="使用指南">
           <Question size={19} weight="light" />
           <span>使用指南</span>
         </button>
@@ -326,12 +340,14 @@ function SkinEditionSheet({
 function WorldChange({
   memory,
   stats,
+  action,
   onOpen,
   onClose,
   onContinue,
 }: {
   memory: Memory;
   stats: ReturnType<typeof buildLifeStats>;
+  action: "created" | "updated";
   onOpen: () => void;
   onClose: () => void;
   onContinue: () => void;
@@ -346,8 +362,8 @@ function WorldChange({
       >
         <X size={16} weight="light" />
       </button>
-      <p className="eyebrow">你的世界发生了变化</p>
-      <h2>{memory.city}，亮起来了。</h2>
+      <p className="eyebrow">{action === "created" ? "你的世界发生了变化" : "这一页已经更新"}</p>
+      <h2>{action === "created" ? `${memory.city}，亮起来了。` : `${memory.city}，已经更新。`}</h2>
       <p>{memory.oneLine || memory.title}</p>
       <dl>
         <div>
@@ -672,6 +688,7 @@ export function TravelArchiveApp() {
   const [shownTone, setShownTone] = useState("");
   const [mapFocus, setMapFocus] = useState<string | null>(null);
   const [worldChange, setWorldChange] = useState<Memory | null>(null);
+  const [worldChangeAction, setWorldChangeAction] = useState<"created" | "updated">("created");
   const [visualSkin, setVisualSkin] = useState<VisualSkin>(readVisualSkin);
   const [skinEditionOpen, setSkinEditionOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -1357,6 +1374,7 @@ export function TravelArchiveApp() {
 
   const saveMemory = async (memory: MemoryDraft) => {
     const completesOnboarding = gate === "onboarding" && onboardingStage === "entry";
+    const action = memory.id ? "updated" : "created";
     try {
       const saved = await memoryRepository.save(memory);
       if (completesOnboarding) {
@@ -1386,11 +1404,12 @@ export function TravelArchiveApp() {
         setLeaving(false);
         setGate("map");
         setMapFocus(`${saved.lat},${saved.lng},6`);
+        setWorldChangeAction(action);
         setWorldChange(saved);
         setToast(kept);
       });
-    } catch {
-      setToast("这一页没能写下。请再试一次，或先导出备份。");
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : "这一页没能写下。请再试一次，或先导出备份。");
     }
   };
   const continueWriting = (memory: Memory) => {
@@ -1538,7 +1557,7 @@ export function TravelArchiveApp() {
           <div>
             <p className="eyebrow">第一次打开 · 02</p>
             <strong>先按自己的方式写完一页</strong>
-            <span>地方、画面和一句话就够了；AI 整理放在表单后面，想尝鲜再用。</span>
+            <span>先选省市，再记下画面和一句话；顶部的 AI 整理是完成基础记录后的可选路线。</span>
           </div>
           <MemoryEditor
             tutorial
@@ -1630,6 +1649,7 @@ export function TravelArchiveApp() {
                   <WorldChange
                     memory={worldChange}
                     stats={lifeStats}
+                    action={worldChangeAction}
                     onClose={() => directTransition("paper", () => setWorldChange(null))}
                     onOpen={() => openMemoryFromMap(worldChange.id)}
                     onContinue={() => continueWriting(worldChange)}

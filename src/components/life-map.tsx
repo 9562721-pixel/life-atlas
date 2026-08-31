@@ -63,14 +63,24 @@ function MapInvalidate({ layoutKey }: { layoutKey: string }) {
   useEffect(() => {
     const container = map.getContainer();
     container.style.background = "transparent";
-    const resize = () => map.invalidateSize();
+    let disposed = false;
+    let frame = 0;
+    const resize = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        if (disposed || !container.isConnected || !map.getPane("mapPane")) return;
+        map.invalidateSize({ animate: false });
+      });
+    };
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(container);
     const timer = window.setTimeout(resize, 240);
     return () => {
+      disposed = true;
       observer.disconnect();
       window.clearTimeout(timer);
+      window.cancelAnimationFrame(frame);
     };
   }, [map, layoutKey]);
   return null;
@@ -88,22 +98,31 @@ function FitGeography({
   useEffect(() => {
     if (!geography) return undefined;
     const bounds = createGeoJSONLayer(geography).getBounds();
+    const container = map.getContainer();
+    let disposed = false;
+    let frame = 0;
     const fit = () => {
-      map.invalidateSize({ animate: false });
-      map.fitBounds(bounds, {
-        animate: false,
-        paddingTopLeft: [42, 42],
-        paddingBottomRight: [42, 42],
-        maxZoom: 4,
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        if (disposed || !container.isConnected || !map.getPane("mapPane")) return;
+        map.invalidateSize({ animate: false });
+        map.fitBounds(bounds, {
+          animate: false,
+          paddingTopLeft: [42, 42],
+          paddingBottomRight: [42, 42],
+          maxZoom: 4,
+        });
       });
     };
     fit();
-    const observer = new ResizeObserver(() => window.requestAnimationFrame(fit));
-    observer.observe(map.getContainer());
+    const observer = new ResizeObserver(fit);
+    observer.observe(container);
     const timer = window.setTimeout(fit, 260);
     return () => {
+      disposed = true;
       observer.disconnect();
       window.clearTimeout(timer);
+      window.cancelAnimationFrame(frame);
     };
   }, [geography, layoutKey, map]);
 

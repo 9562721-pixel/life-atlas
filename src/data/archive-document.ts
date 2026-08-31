@@ -72,7 +72,9 @@ export function coerceMemory(input: unknown): Memory | null {
   return {
     id: String(row.id || `memory-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 10)}`),
     city,
+    cityCode: row.cityCode ? String(row.cityCode) : undefined,
     province: String(row.province || "").trim(),
+    provinceCode: row.provinceCode ? String(row.provinceCode) : undefined,
     country: String(row.country || "中国").trim() || "中国",
     lat: Number(row.lat) || 35,
     lng: Number(row.lng) || 104,

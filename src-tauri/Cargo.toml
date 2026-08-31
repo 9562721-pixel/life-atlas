@@ -1,6 +1,6 @@
 [package]
 name = "life-atlas"
-version = "1.6.0"
+version = "1.6.1"
 description = "人生地图本地档案应用"
 authors = ["9562721-pixel"]
 license = "Proprietary"

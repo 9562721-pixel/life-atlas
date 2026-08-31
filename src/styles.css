@@ -64,6 +64,7 @@ body,
 }
 button,
 input,
+select,
 textarea {
   font: inherit;
 }
@@ -72,6 +73,7 @@ button {
 }
 button:focus-visible,
 input:focus-visible,
+select:focus-visible,
 textarea:focus-visible,
 summary:focus-visible {
   outline: 2px solid rgba(195, 84, 54, 0.65);
@@ -1884,6 +1886,7 @@ html[data-entered] .cover-wait__bar,
   font-weight: 600;
 }
 .memory-form input,
+.memory-form select,
 .memory-form textarea {
   width: 100%;
   border: 0;
@@ -1893,6 +1896,15 @@ html[data-entered] .cover-wait__bar,
   color: var(--ink);
   padding: 11px 4px;
   resize: vertical;
+}
+.memory-form select {
+  min-height: 44px;
+  cursor: pointer;
+}
+.memory-form select:disabled {
+  cursor: not-allowed;
+  color: rgba(61, 51, 43, 0.42);
+  background-color: rgba(91, 74, 57, 0.06);
 }
 .memory-form input::placeholder,
 .memory-form textarea::placeholder {
@@ -1943,6 +1955,12 @@ html[data-entered] .cover-wait__bar,
 }
 .organizer-import__error {
   color: #9d4436 !important;
+}
+.location-field-error {
+  margin: -10px 0 0;
+  color: #9d4436;
+  font-size: 11px;
+  line-height: 1.6;
 }
 .organizer-import .secondary-button:disabled {
   opacity: 0.45;
@@ -2611,6 +2629,27 @@ html[data-entered] .cover-wait__bar,
     flex-direction: row;
     padding: 0 12px;
   }
+  .app-shell.app-shell--atlas .wordmark {
+    padding-right: 6px;
+  }
+  .app-shell.app-shell--atlas .nav-links {
+    gap: 0;
+  }
+  .app-shell.app-shell--atlas .nav-link {
+    width: 42px;
+    height: 52px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    padding: 4px 1px;
+  }
+  .app-shell.app-shell--atlas .nav-link span {
+    display: block;
+    font-size: 8px;
+    letter-spacing: 0;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
   .app-shell.app-shell--atlas .atlas-map-home {
     padding: 16px 10px 52px;
   }
@@ -2749,9 +2788,35 @@ html[data-entered] .cover-wait__bar,
   .archive-index-list {
     padding-inline: 20px;
   }
-  .archive-index-list button {
-    grid-template-columns: 86px 74px 1fr;
-    gap: 10px;
+  .archive-life-summary,
+  .recall-card {
+    width: calc(100% - 40px);
+    margin-inline: 20px;
+  }
+  .archive-index-row {
+    grid-template-columns: minmax(0, 1fr) 48px;
+    gap: 6px;
+  }
+  .archive-index-row > button:first-child {
+    grid-template-columns: minmax(82px, auto) minmax(0, 1fr);
+    gap: 6px 12px;
+    align-items: center;
+    min-width: 0;
+    padding: 16px 0;
+  }
+  .archive-index-row > button:first-child > span:last-child {
+    grid-column: 1 / -1;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+  .archive-index-date {
+    white-space: normal;
+  }
+  .archive-index-drop {
+    min-width: 48px;
+    min-height: 44px;
+    padding: 8px 0;
+    letter-spacing: 0.04em;
   }
   .atlas-whisper {
     flex-direction: column;
@@ -5642,6 +5707,42 @@ html[data-visual-skin="realist"] .atlas-map-home .province-label--lit {
   border-color: rgba(143, 70, 56, 0.52);
   background: rgba(247, 232, 207, 0.48);
   box-shadow: inset 3px 0 0 rgba(143, 70, 56, 0.76);
+}
+
+.organizer-import--try:not([open]) {
+  animation: organizer-guidance-breathe 3.6s ease-in-out infinite;
+}
+
+.organizer-import--try.is-waiting > summary {
+  color: #62584e;
+}
+
+.organizer-import--try.is-ready {
+  border-color: rgba(143, 70, 56, 0.68);
+  background: rgba(247, 232, 207, 0.62);
+}
+
+@keyframes organizer-guidance-breathe {
+  0%,
+  100% {
+    border-color: rgba(143, 70, 56, 0.42);
+    box-shadow:
+      inset 3px 0 0 rgba(143, 70, 56, 0.64),
+      0 0 0 0 rgba(143, 70, 56, 0.03);
+  }
+  50% {
+    border-color: rgba(143, 70, 56, 0.78);
+    box-shadow:
+      inset 3px 0 0 rgba(143, 70, 56, 0.84),
+      0 0 0 6px rgba(143, 70, 56, 0.09),
+      0 9px 24px rgba(94, 54, 43, 0.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .organizer-import--try:not([open]) {
+    animation: none;
+  }
 }
 
 .organizer-import--try > summary small {
