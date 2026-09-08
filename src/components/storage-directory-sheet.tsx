@@ -1,3 +1,4 @@
+import { useDialogFocus } from "./use-dialog-focus";
 import { CheckCircle, ClockCounterClockwise, FolderOpen, PencilSimple, X } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
 import type { ArchiveStatus } from "@/data/memory-repository";
@@ -30,13 +31,18 @@ export function StorageDirectorySheet({
   onClose,
   onRename,
   onRestore,
+  onExport,
+  onImport,
 }: {
   archive: ArchiveStatus;
   receipts: NativeCommitReceipt[];
   onClose: () => void;
   onRename: (name: string) => Promise<void>;
   onRestore: () => Promise<void>;
+  onExport: () => void;
+  onImport: () => void;
 }) {
+  const dialogRef = useDialogFocus(onClose);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(archive.ownerName || "");
   const [busy, setBusy] = useState(false);
@@ -76,6 +82,7 @@ export function StorageDirectorySheet({
   return (
     <div className="storage-directory-backdrop" role="presentation" onMouseDown={onClose}>
       <section
+        ref={dialogRef}
         className="storage-directory-sheet"
         role="dialog"
         aria-modal="true"
@@ -116,9 +123,13 @@ export function StorageDirectorySheet({
             <span>本地硬盘档案</span>
             <strong title={archive.archivePath}>{archive.archivePath}</strong>
           </div>
-          <p><CheckCircle size={15} weight="fill" /> 已连接 · 提交已校验</p>
+          <p><CheckCircle size={15} weight="fill" /> 已保存到本机 · 校验完整</p>
         </section>
 
+        <div className="storage-backup-actions">
+          <button type="button" className="secondary-button" onClick={onExport}>导出备份</button>
+          <button type="button" className="secondary-button" onClick={onImport}>导入恢复</button>
+        </div>
         <section className="storage-directory-ledger" aria-label="保存时间目录">
           <header>
             <div>

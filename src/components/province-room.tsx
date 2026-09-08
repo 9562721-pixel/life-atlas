@@ -15,6 +15,7 @@ type ProvinceRoomProps = {
   onEdit: () => void;
   onRetrospect: () => void;
   onDelete?: () => void;
+  onMarkVisited: () => void;
 };
 
 export function ProvinceRoom({
@@ -28,6 +29,7 @@ export function ProvinceRoom({
   onEdit,
   onRetrospect,
   onDelete,
+  onMarkVisited,
 }: ProvinceRoomProps) {
   const room = provinceRoom({ shortName: place.shortName, province: place.province });
   const style = {
@@ -75,24 +77,23 @@ export function ProvinceRoom({
             </p>
             <p>{archiveMemory.province}</p>
           </header>
-          <div className="magazine-spread">
-            <figure className="magazine-plate">
-              <img
-                src={archiveMemory.cover || room.src}
-                alt={archiveMemory.chapter || `${archiveMemory.city}的一张`}
-              />
-              <figcaption>{archiveMemory.chapter || archiveMemory.title}</figcaption>
-            </figure>
+          <div className={`magazine-spread${archiveMemory.coverOriginal || archiveMemory.cover ? "" : " magazine-spread--text"}`}>
+            {archiveMemory.coverOriginal || archiveMemory.cover ? (
+              <figure className="magazine-plate">
+                <img src={archiveMemory.coverOriginal || archiveMemory.cover} alt={archiveMemory.chapter || `${archiveMemory.city}的个人照片`} />
+                <figcaption>{archiveMemory.chapter || archiveMemory.title}</figcaption>
+              </figure>
+            ) : null}
             <div className="magazine-well">
               {archiveMemory.oneLine || archiveMemory.title ? (
                 <p className="magazine-dek">{archiveMemory.oneLine || archiveMemory.title}</p>
               ) : null}
               <section className="room-prose room-prose--near">
-                <p className="room-prose__mark">瞬</p>
+                <p className="room-prose__mark">瞬 · 当时的记录</p>
                 <p>{archiveMemory.story || "还没有留下温度。也可以先空着。"}</p>
               </section>
               <section className="room-prose room-prose--far">
-                <p className="room-prose__mark">溯</p>
+                <p className="room-prose__mark">溯 · 后来的回望</p>
                 {archiveMemory.retrospections.length > 0 ? (
                   <ol className="retrospection-list">
                     {archiveMemory.retrospections.map((entry) => (
@@ -145,9 +146,10 @@ export function ProvinceRoom({
                   整理这一瞬
                 </button>
                 {onDelete ? (
-                  <button className="room-drop" type="button" onClick={onDelete}>
-                    拿掉这一页
-                  </button>
+                  <details className="memory-more">
+                    <summary>更多操作</summary>
+                    <button className="room-drop" type="button" onClick={onDelete}>拿掉这一页</button>
+                  </details>
                 ) : null}
               </footer>
             </div>
@@ -169,18 +171,16 @@ export function ProvinceRoom({
                 <li key={memory.id}>
                   <button
                     type="button"
-                    className="room-page"
+                    className={`room-page${memory.cover ? "" : " room-page--text"}`}
                     onClick={() => onOpenMemory(memory.id)}
                   >
                     {memory.cover ? (
                       <img src={memory.cover} alt="" className="room-page__print" />
-                    ) : (
-                      <span className="room-page__blank" />
-                    )}
+                    ) : null}
                     <span className="room-page__copy">
                       <strong>{memory.city}</strong>
                       <em>{memory.dateLabel}</em>
-                      <span>{memory.title}</span>
+                      <span>{memory.story || memory.oneLine || memory.title}</span>
                     </span>
                     <ArrowRight size={18} weight="light" />
                   </button>
@@ -189,9 +189,10 @@ export function ProvinceRoom({
             </ul>
           ) : (
             <div className="room-empty">
-              <p className="room-empty__mark">这里还没有保存的瞬间。</p>
-              <p>点击“写下第一页”，记录你记得的画面。</p>
-              <p>保存以后，这个地方就会正式点亮。</p>
+              <p className="room-empty__mark">故事可以慢慢写。</p>
+              <p>记得去过这里，就先留下足迹。</p>
+              <p>照片和故事，等想起来时再补。</p>
+              <button className="room-secondary" type="button" onClick={onMarkVisited}>选择我去过的地方</button>
             </div>
           )}
           <button className="room-primary" type="button" onClick={onWrite}>

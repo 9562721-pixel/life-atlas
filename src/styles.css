@@ -2876,7 +2876,8 @@ html[data-entered] .cover-wait__bar,
   overflow: hidden;
   color: var(--room-ink);
   background-color: var(--room-wash);
-  animation: atlas-arrive 840ms ease;
+  /* The scene director handles entry; content remains visible if animation stalls. */
+  opacity: 1;
 }
 @keyframes atlas-arrive {
   from {
@@ -3114,17 +3115,6 @@ html[data-entered] .cover-wait__bar,
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.province-room {
-  animation: room-in 840ms ease;
-}
-@keyframes room-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
 }
 .room-empty {
   max-width: 28ch;
@@ -6086,4 +6076,101 @@ html[data-visual-skin="realist"] .atlas-map-home .province-label--lit {
   .world-change__continue p {
     grid-column: 1;
   }
+}
+
+/* Reading and daily-use refinements: retain the province cover art. */
+.editor-dialog, .index-dialog, .retrospection-dialog, .storage-directory-sheet, .guide-sheet {
+  background-image: none;
+  background-color: #f7f3eb;
+  color: #352f29;
+}
+.editor-dialog { display: flex; flex-direction: column; overflow: hidden; }
+.editor-dialog .dialog-header { flex: 0 0 auto; padding: 18px 28px; }
+.editor-dialog .memory-form { min-height: 0; overflow-y: auto; padding: 22px 28px 0; gap: 16px; }
+.memory-form input, .memory-form select, .memory-form textarea {
+  background: #fffdf8; color: #352f29; font-size: 16px; line-height: 1.6;
+}
+.memory-form label > span, .advanced-fields summary { font-size: 14px; color: #51473d; }
+.memory-form input::placeholder, .memory-form textarea::placeholder { color: #786e63; }
+.editor-dialog .dialog-actions {
+  position: sticky; bottom: 0; z-index: 4; margin: 0 -28px; padding: 14px 28px;
+  background: #f7f3eb; border-top: 1px solid #d9d0c4; flex-shrink: 0; flex-wrap: wrap;
+}
+.discard-notice { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: #803e2e; }
+.discard-notice span { margin-right: auto; }
+.discard-notice button { min-height: 40px; }
+.advanced-fields > .form-row, .advanced-fields > label { margin-top: 16px; }
+.storage-backup-actions { display: flex; gap: 12px; padding: 20px 0; flex-wrap: wrap; }
+.storage-directory-sheet :is(span, time, footer), .guide-sheet :is(p, small) { font-size: 13px; line-height: 1.7; }
+.storage-directory-location strong { overflow-wrap: anywhere; }
+.memory-more { position: relative; margin-left: auto; color: #655b50; }
+.memory-more summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-size: 14px; }
+.memory-more button { display: block; padding: 12px; background: #f7f3eb; color: #803e2e; }
+.province-room__grain { opacity: .045; }
+.province-room .room-index {
+  grid-template-columns: minmax(180px,.65fr) minmax(0,1.35fr);
+  grid-template-rows: auto auto 1fr; align-items: start; gap: 28px 40px;
+  padding: 42px; height: calc(100vh - 80px); overflow-y: auto;
+}
+.room-index__hero { grid-column: 1; grid-row: 1 / 3; padding-top: 12px; }
+.province-room .room-index__hero h2 { font-size: clamp(42px,5vw,72px); line-height: 1.3; letter-spacing: .04em; }
+.room-index .room-pages, .room-index .room-empty { grid-column: 2; grid-row: 1; max-height: none; margin: 0; }
+.room-index > .room-primary { grid-column: 2; grid-row: 2; justify-self: start; }
+.room-page { padding: 22px; min-height: 138px; background: color-mix(in srgb,var(--room-paper) 85%,transparent); }
+.room-page--text { grid-template-columns: minmax(0,1fr) 24px; }
+.room-page__copy { gap: 10px; }
+.room-page__copy em { font-size: 13px; letter-spacing: .02em; }
+.room-page__copy span { font-size: 16px; line-height: 1.8; white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.province-room .room-empty { max-width: 32em; padding: 24px; background: color-mix(in srgb,var(--room-paper) 85%,transparent); }
+.room-empty p { font-size: 17px; letter-spacing: normal; }
+.room-empty .room-empty__mark { font-size: 24px !important; letter-spacing: .02em; }
+.room-secondary { min-height: 44px; padding: 8px 16px; color: var(--room-ink); background: transparent; border: 1px solid currentColor; }
+.province-room--archive {
+  --room-ink: #352f29 !important; --room-muted: #6b6055 !important; --room-accent: #96513e !important;
+}
+.province-room--archive .province-room__world { opacity: .09; }
+.province-room--archive { background: #f3efe7; }
+.province-room--archive .magazine-spread { gap: 36px; padding: 20px 42px 64px; }
+.magazine-spread--text { grid-template-columns: minmax(0,760px); justify-content: center; }
+.magazine-well { padding: 32px; background: #fffcf6; border: 1px solid #e2d9cd; }
+.magazine-plate img { object-fit: contain; height: auto; max-height: 72vh; filter: none; }
+.magazine-dek { font-size: clamp(24px,2.4vw,32px); line-height: 1.6; overflow-wrap: anywhere; }
+.room-archive--magazine .room-prose--near > p:last-child { font-size: 18px; line-height: 2; white-space: pre-wrap; overflow-wrap: anywhere; }
+.room-archive--magazine .room-prose--far { opacity: 1; }
+.room-archive--magazine .room-prose--far > p:last-child, .retrospection-list p { font-size: 17px; line-height: 1.9; white-space: pre-wrap; }
+.room-prose__mark, .retrospection-list time, .magazine-folio, .magazine-plate figcaption { font-size: 13px; letter-spacing: .04em; }
+.room-archive__actions .room-primary { font-family: "Noto Sans SC",sans-serif; letter-spacing: normal; }
+.archive-life-summary { display: flex; gap: 24px; background: none; border: 0; }
+.archive-life-summary p { border: 0; display: flex; align-items: baseline; gap: 6px; }
+.archive-life-summary strong { font-size: 20px; }
+.archive-index-row > button:first-child { gap: 16px; }
+.archive-index-row > button:first-child > span:last-child { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.8; }
+html[data-visual-skin] .cover-wait__body { width: min(84vw,640px); }
+html[data-visual-skin] .cover-wait__line { font-size: clamp(28px,3.5vw,44px); letter-spacing: .03em; line-height: 1.5; overflow-wrap: anywhere; }
+html[data-visual-skin] .cover-wait__returning-note, .returning-hint { font-size: 15px; line-height: 1.8; color: #66584b; }
+html[data-visual-skin] .cover-wait__go { min-height: 48px; padding: 10px 22px; font-size: 16px; background: #96513e; color: #fffaf2; border: 0; }
+html[data-visual-skin] .nav-link { font-size: 15px; min-height: 46px; opacity: 1; }
+html[data-visual-skin="realist"] .app-shell--province .side-rail { background: #eee8dc; }
+html[data-visual-skin="realist"] .app-shell--province .nav-link { color: #55483c; }
+html[data-visual-skin="realist"] .atlas-map-home .province-label--blank { opacity: .88; }
+html[data-visual-skin="realist"] .atlas-map-home .province-label { color: #f1e8d8 !important; }
+html[data-visual-skin="realist"] .atlas-map-index span { font-size: 13px; letter-spacing: .02em; }
+html[data-visual-skin="realist"] .atlas-map-index small { display: none; }
+html[data-visual-skin="realist"] .atlas-map-index button { min-height: 40px; padding: 5px 10px; flex: 0 0 auto; }
+html[data-visual-skin="realist"] .atlas-map-index { overflow-x: auto; scrollbar-width: thin; }
+html[data-visual-skin="realist"] .atlas-map-home .atlas-map-key,
+html[data-visual-skin="realist"] .atlas-map-home .atlas-map-verse,
+html[data-visual-skin="realist"] .atlas-map-home .atlas-map-turn { font-size: 13px; color: #e4d9c7; }
+html[data-visual-skin] .atlas-legend { gap: 4px 8px; max-height: 96px; overflow-y: auto; justify-content: center; }
+html[data-visual-skin] .atlas-legend button { min-height: 32px; padding: 4px 8px; font-size: 13px; letter-spacing: normal; }
+button:focus-visible, summary:focus-visible { outline: 2px solid #ac634a; outline-offset: 4px; }
+@media (max-width: 760px) {
+  .province-room .room-index { display: flex; flex-direction: column; height: auto; min-height: calc(100vh - 100px); padding: 24px; gap: 24px; }
+  .room-index .room-pages, .room-index .room-empty { width: 100%; }
+  .province-room--archive .magazine-spread { grid-template-columns: minmax(0,1fr); padding: 16px 20px 72px; }
+  .magazine-well { padding: 24px; }
+  .editor-dialog .dialog-header { padding: 14px 20px; }
+  .editor-dialog .memory-form { padding: 18px 20px 0; }
+  .editor-dialog .dialog-actions { margin: 0 -20px; padding: 12px 20px; }
+  html[data-visual-skin="realist"] .atlas-map-home .atlas-map-verse { display: none; }
 }

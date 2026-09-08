@@ -1,3 +1,4 @@
+import { useDialogFocus } from "./use-dialog-focus";
 import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { Archive, CaretRight, DownloadSimple, HardDrives, MapTrifold, Plus, Question, X } from "@phosphor-icons/react";
 import { MemoryEditor } from "./memory-editor";
@@ -82,18 +83,11 @@ function ArchiveIndex({
 }) {
   const stats = buildLifeStats(memories);
   const recall = recallCandidate(memories);
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => {
-    closeButtonRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  const dialogRef = useDialogFocus(onClose);
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
       <section
+        ref={dialogRef}
         className="index-dialog"
         role="dialog"
         aria-modal="true"
@@ -110,7 +104,7 @@ function ArchiveIndex({
               <DownloadSimple size={16} weight="light" />
               导出备份
             </button>
-            <button ref={closeButtonRef} className="icon-button" type="button" onClick={onClose} aria-label="关闭档案目录">
+            <button className="icon-button" type="button" onClick={onClose} aria-label="关闭档案目录">
               <X size={22} weight="light" />
             </button>
           </div>
@@ -124,14 +118,11 @@ function ArchiveIndex({
             <strong>{stats.cities}</strong>
             <span>座城市</span>
           </p>
-          <p>
-            <strong>{stats.lifeStates}</strong>
-            <span>种人生状态</span>
-          </p>
+          {stats.lifeStates > 0 ? <p><strong>{stats.lifeStates}</strong><span>种人生状态</span></p> : null}
         </div>
         {recall ? (
           <button className="recall-card" type="button" onClick={() => onSelect(recall.id)}>
-            <span>溯 · 再遇见{recall.dateLabel}的自己</span>
+            <span>溯 · 再遇见那时的自己</span>
             <strong>{recall.oneLine || recall.title}</strong>
           </button>
         ) : null}
@@ -144,7 +135,7 @@ function ArchiveIndex({
                 <button type="button" onClick={() => onSelect(memory.id)}>
                   <span className="archive-index-date">{memory.dateLabel}</span>
                   <strong>{memory.city}</strong>
-                  <span>{memory.title}</span>
+                  <span>{memory.story || memory.oneLine || memory.title}</span>
                 </button>
                 <button
                   className="archive-index-drop"
@@ -528,7 +519,7 @@ function CoverWait({
   const nativeReturning = archive.mode === "native" && archive.connected;
   const realistStatus = ready
     ? nativeReturning
-      ? `${archive.ownerName}，欢迎回到你的人生地图`
+      ? `${archive.ownerName}，欢迎回来`
       : nativeSetup
         ? "这张地图，从你的名字开始"
         : "地图已经亮起"
@@ -585,7 +576,7 @@ function CoverWait({
               : "你的本地档案已经连接"}
           </p>
         ) : null}
-        {visualSkin === "archive" ? (
+        {nativeReturning ? <p className="returning-hint">你的足迹和故事，都在这里。</p> : visualSkin === "archive" ? (
           <ol className="cover-wait__guide">
             <li>远看，是一整张。</li>
             <li>点到的，会停住。</li>
@@ -976,14 +967,6 @@ export function TravelArchiveApp() {
     });
   };
 
-  const stayOnCarousel = (shortName: string) => {
-    directTransition("page", () => {
-      jumpToRoom(shortName);
-      setHeld(true);
-      setGate("open");
-    });
-  };
-
   const enterBook = useCallback(() => {
     if (enteringRef.current) return;
     enteringRef.current = true;
@@ -1270,24 +1253,7 @@ export function TravelArchiveApp() {
       openNewMemory();
       return;
     }
-    openNewMemory({
-      city: "",
-      province: openProvince.province,
-      country: "中国",
-      lat: openProvince.lat,
-      lng: openProvince.lng,
-      date: "",
-      dateLabel: "",
-      title: "",
-      chapter: "",
-      story: "",
-      reflection: "",
-      tags: [],
-      people: [],
-      emotion: [],
-      cover: "",
-      coverOriginal: "",
-    });
+    openNewMemory(blankMemoryForPlace(openProvince, archiveMemory?.city || ""));
   };
   const refreshArchiveStatus = async () => {
     try {
@@ -1349,6 +1315,7 @@ export function TravelArchiveApp() {
         await refreshArchiveStatus();
         setGate("map");
         setGuideOpen(false);
+        setStorageDirectoryOpen(false);
         setIndexOpen(false);
         setToast(`已经恢复 ${result.count} 个瞬间`);
       } catch {
@@ -1506,6 +1473,8 @@ export function TravelArchiveApp() {
           onClose={() => directTransition("paper", () => setStorageDirectoryOpen(false))}
           onRename={renameArchiveOwner}
           onRestore={restoreLatestRecovery}
+          onExport={() => void exportArchive()}
+          onImport={() => void importArchive()}
         />
       )}
       {(gate === "cover" || gate === "wait" || coverFading) && (
@@ -1596,7 +1565,7 @@ export function TravelArchiveApp() {
                     memories={visibleMemories}
                     selectedMemory={null}
                     onSelectMemory={openMemoryFromMap}
-                    onSelectProvince={(place) => stayOnCarousel(place.shortName)}
+                    onSelectProvince={(place) => directTransition("page", () => { setGate("open"); enterProvince(place); })}
                     layoutKey={gate === "map" ? "map-home" : "map-warm"}
                     focus={gate === "map" ? mapFocus : null}
                     onFocusEnd={() => setMapFocus(null)}
@@ -1627,7 +1596,7 @@ export function TravelArchiveApp() {
                   <i />
                   待探索
                 </p>
-                <p className="atlas-map-verse">写下一个瞬间，地图就会随之点亮。</p>
+                <p className="atlas-map-verse">选一个地方，翻看你的故事。</p>
                 <button className="atlas-map-turn" type="button" onClick={turnFromMap}>
                   <span>翻开各省</span>
                   <CaretRight size={22} weight="light" />
@@ -1638,7 +1607,7 @@ export function TravelArchiveApp() {
                       key={room.shortName}
                       className={writtenNames.has(room.shortName) ? "is-lit" : undefined}
                       type="button"
-                      onClick={() => stayOnCarousel(room.shortName)}
+                      onClick={() => directTransition("page", () => { setGate("open"); enterProvince(provincePlace(room.shortName)); })}
                     >
                       <small>{String(index + 1).padStart(2, "0")}</small>
                       <span>{room.shortName}</span>
@@ -1684,6 +1653,7 @@ export function TravelArchiveApp() {
                 onOpenMemory={openProvinceArchive}
                 onCloseArchive={closeProvinceArchive}
                 onWrite={writeInProvince}
+                onMarkVisited={replayOnboarding}
                 onEdit={openEditMemory}
                 onRetrospect={openRetrospection}
                 onDelete={archiveMemory ? () => requestDelete(archiveMemory.id) : undefined}

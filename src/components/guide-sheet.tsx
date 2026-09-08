@@ -1,3 +1,4 @@
+import { useDialogFocus } from "./use-dialog-focus";
 import { CheckCircle, DownloadSimple, FolderOpen, MapPin, PencilSimpleLine, ShieldCheck, UploadSimple, X } from "@phosphor-icons/react";
 import type { VisualSkin } from "./visual-skin";
 import type { ArchiveStatus } from "@/data/memory-repository";
@@ -21,6 +22,7 @@ export function GuideSheet({
   onImport: () => void;
   onBindFolder: () => void;
 }) {
+  const dialogRef = useDialogFocus(onClose);
   const storageLabel = archive.folderBound
     ? archive.mode === "native"
       ? `${archive.ownerName || "你"}的本地档案已校验${archive.folderName ? ` · ${archive.folderName}` : ""}`
@@ -32,6 +34,7 @@ export function GuideSheet({
   return (
     <div className="guide-sheet-backdrop" role="presentation" onMouseDown={onClose}>
       <aside
+        ref={dialogRef}
         className="guide-sheet"
         role="dialog"
         aria-modal="true"

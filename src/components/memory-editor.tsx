@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useDialogFocus } from "./use-dialog-focus";
+import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Image as ImageIcon, Sparkle, Trash, X } from "@phosphor-icons/react";
 import type { Memory, MemoryDraft } from "@/data/types";
 import { AI_ORGANIZER_PROMPT, parseAiMomentImport } from "@/data/ai-moment-import";
@@ -78,6 +79,8 @@ export function MemoryEditor({
   tutorial = false,
 }: MemoryEditorProps) {
   const [form, setForm] = useState<MemoryDraft>(EMPTY_MEMORY);
+  const initialForm = useRef("");
+  const [discarding, setDiscarding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [reshooting, setReshooting] = useState(false);
   const [reshot, setReshot] = useState(false);
@@ -91,7 +94,13 @@ export function MemoryEditor({
   useEffect(() => {
     const next = initialMemory ? { ...EMPTY_MEMORY, ...initialMemory } : EMPTY_MEMORY;
     const location = resolveAdministrativeLocation(next);
-    setForm(location ? { ...next, ...location } : next);
+    const province = findProvince(next.province, next.provinceCode);
+    const resolved = location ? { ...next, ...location } : province
+      ? { ...next, province: province.name, provinceCode: province.code, city: "", cityCode: "" }
+      : next;
+    initialForm.current = JSON.stringify(resolved);
+    setForm(resolved);
+    setDiscarding(false);
     setReshot(false);
     setAiResult("");
     setAiError("");
@@ -99,6 +108,13 @@ export function MemoryEditor({
     setContentError("");
     setPromptCopied(false);
   }, [initialMemory]);
+
+  const requestClose = () => {
+    if (saving || reshooting) return;
+    if (JSON.stringify(form) !== initialForm.current) setDiscarding(true);
+    else onClose();
+  };
+  const dialogRef = useDialogFocus(requestClose);
 
   const update = <K extends keyof MemoryDraft>(key: K, value: MemoryDraft[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -272,7 +288,7 @@ export function MemoryEditor({
           value={aiResult}
           onChange={(event) => setAiResult(event.target.value)}
           placeholder="粘贴 AI 返回的完整代码"
-          rows={5}
+          rows={3}
           aria-label="AI 整理结果"
         />
         {aiError ? (
@@ -298,8 +314,9 @@ export function MemoryEditor({
   ) : null;
 
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
+    <div className="dialog-backdrop" role="presentation" onMouseDown={requestClose}>
       <section
+        ref={dialogRef}
         className="editor-dialog"
         role="dialog"
         aria-modal="true"
@@ -319,17 +336,16 @@ export function MemoryEditor({
                   : "从哪里开始"}
             </h2>
           </div>
-          <button className="icon-button" type="button" onClick={onClose} aria-label="关闭编辑器">
+          <button className="icon-button" type="button" onClick={requestClose} aria-label="关闭编辑器">
             <X size={22} weight="light" />
           </button>
         </header>
         <form className="memory-form" onSubmit={handleSubmit}>
           {tutorial ? (
             <p className="tutorial-normal-flow">
-              先按平常的方式写：选地方，记下那个画面，再留一句自己的话。写到“原因”，普通流程就完成了。
+              选好地方，写下你记得的一句话，就可以保存。其他内容随时再补。
             </p>
           ) : null}
-          {organizerCard}
           <div className="form-row form-row--two">
             <label>
               <span>省</span>
@@ -387,9 +403,31 @@ export function MemoryEditor({
                 if (event.target.value.trim()) setContentError("");
               }}
               placeholder="气味、脚步、那一阵冷或热。不用写完整。"
-              rows={5}
+              rows={3}
             />
           </label>
+          <div className="photo-picker">
+            {form.cover ? (
+              <img src={form.cover} alt="待保存的贴图" className="photo-picker__print" />
+            ) : (
+              <ImageIcon size={28} weight="light" />
+            )}
+            <div className="photo-picker__copy">
+              <label className="secondary-button">
+                {form.cover ? "换一张" : "放进一张照片"}
+                <input type="file" accept="image/*" onChange={handleImage} disabled={reshooting} />
+              </label>
+              <p>
+                {reshooting
+                  ? "纸上正在显影…"
+                  : reshot
+                    ? "已经留下一张。"
+                    : "原图会保留，阅读时呈现原本的色彩。"}
+              </p>
+            </div>
+          </div>
+          <details className="advanced-fields">
+            <summary>更多细节 · 选填</summary>
           <div className="form-row form-row--two">
             <label>
               <span>一句话</span>
@@ -411,11 +449,6 @@ export function MemoryEditor({
               />
             </label>
           </div>
-          {contentError ? (
-            <p className="location-field-error" role="alert">
-              {contentError}
-            </p>
-          ) : null}
           <div className="form-row form-row--two">
             <label>
               <span>我的评价</span>
@@ -434,28 +467,7 @@ export function MemoryEditor({
               />
             </label>
           </div>
-          <div className="photo-picker">
-            {form.cover ? (
-              <img src={form.cover} alt="待保存的贴图" className="photo-picker__print" />
-            ) : (
-              <ImageIcon size={28} weight="light" />
-            )}
-            <div className="photo-picker__copy">
-              <label className="secondary-button">
-                {form.cover ? "换一张" : "放进一张照片"}
-                <input type="file" accept="image/*" onChange={handleImage} disabled={reshooting} />
-              </label>
-              <p>
-                {reshooting
-                  ? "纸上正在显影…"
-                  : reshot
-                    ? "已经留下一张。"
-                    : "原图会收着，纸上用淡的那张。"}
-              </p>
-            </div>
-          </div>
-          <details className="advanced-fields">
-            <summary>还可以记下的</summary>
+
             <div className="form-row form-row--two">
               <label>
                 <span>同行的人</span>
@@ -491,6 +503,8 @@ export function MemoryEditor({
               />
             </label>
           </details>
+          {organizerCard}
+          {contentError ? <p className="location-field-error" role="alert">{contentError}</p> : null}
           <footer className="dialog-actions">
             {isEditing && initialMemory?.id && (
               <button
@@ -502,9 +516,16 @@ export function MemoryEditor({
                 拿掉
               </button>
             )}
+            {discarding ? (
+              <div className="discard-notice" role="alert">
+                <span>这次修改还没有保存。</span>
+                <button type="button" className="secondary-button" onClick={() => setDiscarding(false)}>继续写</button>
+                <button type="button" className="danger-button" onClick={onClose}>放弃修改</button>
+              </div>
+            ) : null}
             <span className="dialog-actions__spacer" />
-            <button className="secondary-button" type="button" onClick={onClose}>
-              稍后再写
+            <button className="secondary-button" type="button" onClick={requestClose}>
+              取消
             </button>
             <button className="save-button" type="submit" disabled={saving || reshooting}>
               <Check size={18} weight="bold" />
