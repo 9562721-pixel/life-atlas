@@ -6232,6 +6232,7 @@ html[data-visual-skin="realist"] .atlas-map-index span { font-size: 13px; letter
 html[data-visual-skin="realist"] .atlas-map-index small { display: none; }
 html[data-visual-skin="realist"] .atlas-map-index button { min-height: 40px; padding: 5px 10px; flex: 0 0 auto; }
 html[data-visual-skin="realist"] .atlas-map-index { overflow-x: auto; scrollbar-width: thin; }
+html[data-visual-skin] .atlas-map-index { overflow-x: auto; scrollbar-width: thin; }
 html[data-visual-skin="realist"] .atlas-map-home .atlas-map-key,
 html[data-visual-skin="realist"] .atlas-map-home .atlas-map-verse,
 html[data-visual-skin="realist"] .atlas-map-home .atlas-map-turn { font-size: 13px; color: #e4d9c7; }
@@ -6248,3 +6249,121 @@ button:focus-visible, summary:focus-visible { outline: 2px solid #ac634a; outlin
   .editor-dialog .dialog-actions { margin: 0 -20px; padding: 12px 20px; }
   html[data-visual-skin="realist"] .atlas-map-home .atlas-map-verse { display: none; }
 }
+
+/* First-use 1.7 — quieter door, footprint vs record, desk-light cover */
+.cover-gate__hit {
+  transition: opacity 0.55s var(--ease-out, ease);
+}
+.cover-wait .cover-gate__logo,
+.cover-wait__body {
+  transition: opacity 0.45s ease 0.08s;
+}
+html[data-visual-skin="archive"] .cover-gate__visual,
+html[data-visual-skin="archive"] .cover-wait__visual {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+}
+html[data-visual-skin="archive"] .cover-gate__visual img,
+html[data-visual-skin="archive"] .cover-wait__visual img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(0.7) sepia(0.18) brightness(0.92) contrast(0.96);
+}
+html[data-visual-skin="archive"] .cover-gate__visual i,
+html[data-visual-skin="archive"] .cover-wait__visual i {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(244, 239, 228, 0.28), rgba(236, 228, 213, 0.72));
+}
+html[data-visual-skin="realist"] .cover-gate__visual img,
+html[data-visual-skin="realist"] .cover-wait__visual img {
+  filter: saturate(0.78) sepia(0.12) brightness(0.9) contrast(1.02);
+}
+.atlas-map-key i.is-print {
+  border-color: #b7a394;
+  background: #d7c4b3;
+}
+.atlas-sample-banner {
+  position: absolute;
+  left: 36px;
+  top: 88px;
+  z-index: 9;
+  max-width: min(42vw, 320px);
+  padding: 12px 14px;
+  border: 1px solid rgba(91, 80, 66, 0.18);
+  background: rgba(247, 242, 232, 0.88);
+  color: #4e453c;
+  box-shadow: 0 10px 28px rgba(77, 58, 39, 0.08);
+}
+.atlas-sample-banner strong {
+  display: block;
+  font-family: "Noto Serif SC", serif;
+  font-size: 13px;
+  letter-spacing: 0.18em;
+}
+.atlas-sample-banner span {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #6d6257;
+}
+html[data-visual-skin="realist"] .atlas-sample-banner {
+  background: rgba(28, 26, 23, 0.72);
+  border-color: rgba(241, 232, 216, 0.18);
+  color: #f1e8d8;
+}
+html[data-visual-skin="realist"] .atlas-sample-banner span {
+  color: rgba(241, 232, 216, 0.72);
+}
+.atlas-map-home .atlas-map-brand {
+  opacity: 0.72;
+}
+.atlas-map-home .atlas-map-turn {
+  display: none;
+}
+.onboarding-places__legend {
+  display: flex;
+  gap: 16px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+}
+.onboarding-places__legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border: 1px solid #9a9084;
+  vertical-align: 1px;
+}
+.onboarding-places__legend i.is-print {
+  background: #d7c4b3;
+}
+.onboarding-places__legend i.is-written {
+  background: #c45c48;
+  border-color: #8a5a48;
+}
+.onboarding-entry-stage > div .secondary-button {
+  margin-top: 10px;
+}
+.editor-dialog {
+  box-shadow: 0 24px 80px rgba(77, 58, 39, 0.18);
+}
+.memory-form textarea {
+  min-height: 0;
+}
+@media (max-width: 760px) {
+  .atlas-sample-banner {
+    left: 16px;
+    right: 16px;
+    top: 72px;
+    max-width: none;
+  }
+}
+

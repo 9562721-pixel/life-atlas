@@ -8,7 +8,7 @@ import {
   citiesForProvince,
   findCity,
   findProvince,
-  resolveAdministrativeLocation,
+  resolvePlaceLocation,
 } from "@/data/china-administrative-divisions";
 import { shortProvinceName } from "@/data/place";
 import { rinkoReshoot } from "@/lib/rinko-reshoot";
@@ -93,11 +93,13 @@ export function MemoryEditor({
 
   useEffect(() => {
     const next = initialMemory ? { ...EMPTY_MEMORY, ...initialMemory } : EMPTY_MEMORY;
-    const location = resolveAdministrativeLocation(next);
+    const location = resolvePlaceLocation(next);
     const province = findProvince(next.province, next.provinceCode);
-    const resolved = location ? { ...next, ...location } : province
-      ? { ...next, province: province.name, provinceCode: province.code, city: "", cityCode: "" }
-      : next;
+    const resolved = location
+      ? { ...next, ...location }
+      : province
+        ? { ...next, province: province.name, provinceCode: province.code }
+        : next;
     initialForm.current = JSON.stringify(resolved);
     setForm(resolved);
     setDiscarding(false);
@@ -135,6 +137,18 @@ export function MemoryEditor({
   };
 
   const handleCityChange = (cityCode: string) => {
+    if (!cityCode) {
+      const province = findProvince(undefined, form.provinceCode);
+      setForm((current) => ({
+        ...current,
+        cityCode: "",
+        city: "",
+        lat: province?.lat ?? current.lat,
+        lng: province?.lng ?? current.lng,
+      }));
+      setLocationError("");
+      return;
+    }
     const city = findCity(form.provinceCode || "", undefined, cityCode);
     setForm((current) => ({
       ...current,
@@ -164,24 +178,24 @@ export function MemoryEditor({
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const location = resolveAdministrativeLocation(form);
+    const location = resolvePlaceLocation(form);
     if (!location) {
-      setLocationError("请先从列表中选择省，再选择对应的市（地区）");
+      setLocationError("请先选择一个省。市可以以后再补。");
       return;
     }
     if (!form.story?.trim() && !form.oneLine?.trim()) {
-      setContentError("请至少写下一个画面或一句话，再收下这一页");
+      setContentError("请至少写下一句话，再保存这一页");
       return;
     }
-    const { city } = location;
+    const placeName = location.city || shortProvinceName(location.province);
     const oneLine =
       form.oneLine?.trim() ||
       form.title.trim() ||
       form.story?.trim().split("\n")[0] ||
-      `${city}的瞬间`;
+      `${placeName}的瞬间`;
     setSaving(true);
     try {
-      await onSave({ ...form, ...location, title: oneLine, oneLine });
+      await onSave({ ...form, ...location, city: location.city || placeName, title: oneLine, oneLine });
     } finally {
       setSaving(false);
     }
@@ -199,7 +213,7 @@ export function MemoryEditor({
   const importAiResult = (value = aiResult) => {
     try {
       const imported = parseAiMomentImport(value);
-      const location = resolveAdministrativeLocation(imported);
+      const location = resolvePlaceLocation(imported);
       setForm((current) => ({
         ...current,
         ...imported,
@@ -219,7 +233,7 @@ export function MemoryEditor({
 
   const cityOptions = citiesForProvince(form.provinceCode || "");
   const basicRouteReady = Boolean(
-    resolveAdministrativeLocation(form) && (form.story?.trim() || form.oneLine?.trim()),
+    resolvePlaceLocation(form) && (form.story?.trim() || form.oneLine?.trim()),
   );
 
   const organizerCard = !isEditing ? (
@@ -306,8 +320,8 @@ export function MemoryEditor({
         </button>
         <p className="organizer-import__disclaimer">
           {tutorial
-            ? "导入只会填写下面的表单；只有点击“收下这一页”才会写入你的档案。"
-            : "导入后仍可逐项修改，只有点击“收下这一页”才会保存。"}
+            ? "导入只会填写下面的表单；只有点击“保存这一页”才会写入你的档案。"
+            : "导入后仍可逐项修改，只有点击“保存这一页”才会保存。"}
         </p>
       </div>
     </details>
@@ -326,11 +340,11 @@ export function MemoryEditor({
         <header className="dialog-header">
           <div>
             <p className="eyebrow">
-              {tutorial ? "第一次打开 · 02" : isEditing ? "把这一页再看一遍" : "留下一页"}
+              {tutorial ? "第一页" : isEditing ? "把这一页再看一遍" : "写下一页"}
             </p>
             <h2 id="editor-title">
               {tutorial
-                ? "试着完成第一篇"
+                ? "先留下一句话"
                 : form.province
                   ? shortProvinceName(form.province)
                   : "从哪里开始"}
@@ -343,7 +357,7 @@ export function MemoryEditor({
         <form className="memory-form" onSubmit={handleSubmit}>
           {tutorial ? (
             <p className="tutorial-normal-flow">
-              选好地方，写下你记得的一句话，就可以保存。其他内容随时再补。
+              选一个省，写下当时的一句话，就可以保存。市、照片和其他细节以后再补。
             </p>
           ) : null}
           <div className="form-row form-row--two">
@@ -354,7 +368,7 @@ export function MemoryEditor({
                 onChange={(event) => handleProvinceChange(event.target.value)}
                 required
               >
-                <option value="">请先选择省级地区</option>
+                <option value="">请先选择省</option>
                 {CHINA_PROVINCES.map((province) => (
                   <option value={province.code} key={province.code}>
                     {province.name}
@@ -363,15 +377,14 @@ export function MemoryEditor({
               </select>
             </label>
             <label>
-              <span>市（地区）</span>
+              <span>市（可后补）</span>
               <select
                 value={form.cityCode || ""}
                 onChange={(event) => handleCityChange(event.target.value)}
                 disabled={!form.provinceCode}
-                required
               >
                 <option value="">
-                  {form.provinceCode ? "请选择市或地区" : "选择省后才能继续"}
+                  {form.provinceCode ? "暂时只记到省" : "先选省"}
                 </option>
                 {cityOptions.map((city) => (
                   <option value={city.code} key={city.code}>
@@ -395,15 +408,27 @@ export function MemoryEditor({
             />
           </label>
           <label>
-            <span>瞬 · 那个画面</span>
+            <span>那一句话</span>
+            <textarea
+              value={form.oneLine}
+              onChange={(event) => {
+                update("oneLine", event.target.value);
+                if (event.target.value.trim()) setContentError("");
+              }}
+              placeholder="最接近当时的原话。一句就够。"
+              rows={2}
+            />
+          </label>
+          <label>
+            <span>记得的画面</span>
             <textarea
               value={form.story}
               onChange={(event) => {
                 update("story", event.target.value);
                 if (event.target.value.trim()) setContentError("");
               }}
-              placeholder="气味、脚步、那一阵冷或热。不用写完整。"
-              rows={3}
+              placeholder="气味、脚步、那一阵冷或热。也可以先空着。"
+              rows={tutorial ? 2 : 3}
             />
           </label>
           <div className="photo-picker">
@@ -429,17 +454,6 @@ export function MemoryEditor({
           <details className="advanced-fields">
             <summary>更多细节 · 选填</summary>
           <div className="form-row form-row--two">
-            <label>
-              <span>一句话</span>
-              <input
-                value={form.oneLine}
-                onChange={(event) => {
-                  update("oneLine", event.target.value);
-                  if (event.target.value.trim()) setContentError("");
-                }}
-                placeholder="最接近当时的原话"
-              />
-            </label>
             <label>
               <span>当时的自己</span>
               <input
@@ -529,7 +543,7 @@ export function MemoryEditor({
             </button>
             <button className="save-button" type="submit" disabled={saving || reshooting}>
               <Check size={18} weight="bold" />
-              {saving ? "正在收下这一页" : "收下这一页"}
+              {saving ? "正在保存" : "保存这一页"}
             </button>
           </footer>
         </form>

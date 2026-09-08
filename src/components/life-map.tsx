@@ -158,7 +158,8 @@ function AtlasPanes() {
 }
 
 function provinceStyleFor(
-  visited: boolean,
+  footprint: boolean,
+  written: boolean,
   selected: boolean,
   visualSkin: VisualSkin = "realist",
 ): PathOptions {
@@ -174,13 +175,24 @@ function provinceStyleFor(
         lineJoin: "round",
       };
     }
-    if (visited) {
+    if (written) {
+      return {
+        color: "#7c362c",
+        weight: 1.2,
+        opacity: 0.9,
+        fillColor: "#a84938",
+        fillOpacity: 0.16,
+        lineCap: "round",
+        lineJoin: "round",
+      };
+    }
+    if (footprint) {
       return {
         color: "#806453",
         weight: 1.05,
         opacity: 0.82,
-        fillColor: "#a84938",
-        fillOpacity: 0.12,
+        fillColor: "#c4b39a",
+        fillOpacity: 0.08,
         lineCap: "round",
         lineJoin: "round",
       };
@@ -206,13 +218,24 @@ function provinceStyleFor(
       lineJoin: "round",
     };
   }
-  if (visited) {
+  if (written) {
     return {
       color: "#ddd2c3",
-      weight: 1.05,
-      opacity: 0.84,
+      weight: 1.12,
+      opacity: 0.9,
       fillColor: "#9f594b",
-      fillOpacity: 0.32,
+      fillOpacity: 0.38,
+      lineCap: "round",
+      lineJoin: "round",
+    };
+  }
+  if (footprint) {
+    return {
+      color: "#d3c9bc",
+      weight: 0.95,
+      opacity: 0.7,
+      fillColor: "#c4a090",
+      fillOpacity: 0.14,
       lineCap: "round",
       lineJoin: "round",
     };
@@ -248,27 +271,34 @@ export function LifeMap({
       .catch(() => setGeography(null));
   }, []);
 
-  const visitedProvinces = useMemo(
+  const writtenProvinces = useMemo(
     () =>
-      new Set([
-        ...memories.map((memory) => shortProvinceName(memory.province)),
-        ...litProvinceNames.map(shortProvinceName),
-      ]),
-    [litProvinceNames, memories],
+      new Set(
+        memories
+          .filter((memory) => !memory.isExample)
+          .map((memory) => shortProvinceName(memory.province)),
+      ),
+    [memories],
+  );
+  const footprintProvinces = useMemo(
+    () => new Set(litProvinceNames.map(shortProvinceName)),
+    [litProvinceNames],
   );
   const selectedProvince = selectedMemory ? shortProvinceName(selectedMemory.province) : "";
   const lastStay = useMemo(() => {
-    if (!memories.length) return null;
-    return memories.reduce((latest, item) =>
+    const own = memories.filter((memory) => !memory.isExample);
+    if (!own.length) return null;
+    return own.reduce((latest, item) =>
       (item.date || item.updatedAt) > (latest.date || latest.updatedAt) ? item : latest,
     );
   }, [memories]);
-  const geographyKey = `${visualSkin}|${[...visitedProvinces].sort().join("|")}|${selectedProvince}`;
+  const geographyKey = `${visualSkin}|${[...footprintProvinces].sort().join(",")}|${[...writtenProvinces].sort().join(",")}|${selectedProvince}`;
 
   const provinceStyle = (feature?: Feature<Geometry, ProvinceProperties>) => {
     const shortName = shortProvinceName(feature?.properties?.name || "");
     return provinceStyleFor(
-      visitedProvinces.has(shortName),
+      footprintProvinces.has(shortName),
+      writtenProvinces.has(shortName),
       shortName === selectedProvince,
       visualSkin,
     );
@@ -300,7 +330,9 @@ export function LifeMap({
               const name = (feature.properties as ProvinceProperties | null)?.name;
               if (!name || !hasBounds(layer)) return;
               const shortName = shortProvinceName(name);
-              const visited = visitedProvinces.has(shortName);
+              const written = writtenProvinces.has(shortName);
+              const footprint = footprintProvinces.has(shortName);
+              const visited = written || footprint;
               const bounds = layer.getBounds();
               const span =
                 (bounds.getEast() - bounds.getWest()) * (bounds.getNorth() - bounds.getSouth());
@@ -323,7 +355,7 @@ export function LifeMap({
               layer.on("mouseover", () => {
                 const isSelected = shortName === selectedProvince;
                 layer.setStyle({
-                  ...provinceStyleFor(visited, isSelected, visualSkin),
+                  ...provinceStyleFor(footprint, written, isSelected, visualSkin),
                   fillColor: visualSkin === "archive" ? "#a84938" : "#b96d59",
                   fillOpacity:
                     visualSkin === "archive"
@@ -339,7 +371,12 @@ export function LifeMap({
               });
               layer.on("mouseout", () => {
                 layer.setStyle(
-                  provinceStyleFor(visited, shortName === selectedProvince, visualSkin),
+                  provinceStyleFor(
+                    footprint,
+                    written,
+                    shortName === selectedProvince,
+                    visualSkin,
+                  ),
                 );
               });
               layer.on("click", () => {

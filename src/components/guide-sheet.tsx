@@ -12,6 +12,9 @@ export function GuideSheet({
   onExport,
   onImport,
   onBindFolder,
+  onOpenStorage,
+  samplesVisible,
+  onToggleSamples,
 }: {
   visualSkin: VisualSkin;
   archive: ArchiveStatus;
@@ -21,6 +24,9 @@ export function GuideSheet({
   onExport: () => void;
   onImport: () => void;
   onBindFolder: () => void;
+  onOpenStorage?: () => void;
+  samplesVisible?: boolean;
+  onToggleSamples?: () => void;
 }) {
   const dialogRef = useDialogFocus(onClose);
   const storageLabel = archive.folderBound
@@ -44,7 +50,7 @@ export function GuideSheet({
         <header>
           <div>
             <p className="eyebrow">使用指南</p>
-            <h2 id="guide-sheet-title">三步点亮人生地图</h2>
+            <h2 id="guide-sheet-title">怎样开始</h2>
           </div>
           <button type="button" onClick={onClose} aria-label="关闭使用指南">
             <X size={20} weight="light" />
@@ -54,22 +60,22 @@ export function GuideSheet({
           <li>
             <MapPin size={21} weight="light" />
             <div>
-              <strong>选择省份</strong>
+              <strong>点亮足迹</strong>
               <span>先标记去过的地方，也可以稍后再改。</span>
             </div>
           </li>
           <li>
             <CheckCircle size={21} weight="light" />
             <div>
-              <strong>进入城市</strong>
-              <span>点地图或省份目录，查看和整理当地档案。</span>
+              <strong>打开一省</strong>
+              <span>点地图上的省，查看这一省的故事。</span>
             </div>
           </li>
           <li>
             <PencilSimpleLine size={21} weight="light" />
             <div>
-              <strong>捕捉瞬间</strong>
-              <span>写下一页并保存，对应地点就会正式点亮。</span>
+              <strong>写下一页</strong>
+              <span>一句话即可保存。对应地点会正式亮起。</span>
             </div>
           </li>
         </ol>
@@ -96,6 +102,11 @@ export function GuideSheet({
                 {archive.folderBound ? "更新本地文件夹" : "保存到本地文件夹"}
               </button>
             ) : null}
+            {onOpenStorage ? (
+              <button type="button" onClick={onOpenStorage}>
+                保存记录
+              </button>
+            ) : null}
           </div>
           <small>
             {archive.mode === "native"
@@ -110,9 +121,15 @@ export function GuideSheet({
             : "内容不会上传。下次打开同一浏览器，档案还在。"}
         </p>
         <button className="guide-sheet__replay" type="button" onClick={onReplayOnboarding}>
-          重新选择我去过的地方
-          <small>保留现有档案，不会清空数据</small>
+          重新选择足迹
+          <small>保留现有记录，不会清空数据</small>
         </button>
+        {onToggleSamples ? (
+          <button className="guide-sheet__replay" type="button" onClick={onToggleSamples}>
+            {samplesVisible ? "收起样片" : "对照样片"}
+            <small>样片不是你的记忆，只用来看一页档案长什么样</small>
+          </button>
+        ) : null}
         <section className="guide-sheet__edition" aria-label="装帧选择">
           <p>装帧</p>
           <div>

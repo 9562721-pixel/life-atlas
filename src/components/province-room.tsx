@@ -191,7 +191,7 @@ export function ProvinceRoom({
             <div className="room-empty">
               <p className="room-empty__mark">故事可以慢慢写。</p>
               <p>记得去过这里，就先留下足迹。</p>
-              <p>照片和故事，等想起来时再补。</p>
+              <p>一句话也可以先保存。</p>
               <button className="room-secondary" type="button" onClick={onMarkVisited}>选择我去过的地方</button>
             </div>
           )}

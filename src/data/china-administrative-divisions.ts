@@ -99,6 +99,35 @@ export function resolveAdministrativeLocation(input: {
   };
 }
 
+export function resolvePlaceLocation(input: {
+  province?: string;
+  provinceCode?: string;
+  city?: string;
+  cityCode?: string;
+}): AdministrativeLocation | null {
+  const province = findProvince(input.province, input.provinceCode);
+  if (!province) return null;
+  const city = findCity(province.code, input.city, input.cityCode);
+  if (city) {
+    return {
+      provinceCode: province.code,
+      province: province.name,
+      cityCode: city.code,
+      city: city.name,
+      lat: city.lat,
+      lng: city.lng,
+    };
+  }
+  return {
+    provinceCode: province.code,
+    province: province.name,
+    cityCode: "",
+    city: "",
+    lat: province.lat,
+    lng: province.lng,
+  };
+}
+
 export function isValidAdministrativeLocation(input: {
   province?: string;
   provinceCode?: string;

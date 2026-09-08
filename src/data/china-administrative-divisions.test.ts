@@ -4,6 +4,7 @@ import {
   CHINA_PROVINCES,
   citiesForProvince,
   resolveAdministrativeLocation,
+  resolvePlaceLocation,
 } from "./china-administrative-divisions.ts";
 
 test("provides all province-level choices and dependent city choices", () => {
@@ -39,4 +40,18 @@ test("keeps municipality selection controlled", () => {
   const location = resolveAdministrativeLocation({ province: "北京市", city: "北京" });
   assert.equal(location?.provinceCode, "110000");
   assert.equal(location?.cityCode, "110000");
+});
+
+test("allows a first record to stop at the province", () => {
+  const location = resolvePlaceLocation({ province: "广东省" });
+  assert.equal(location?.provinceCode, "440000");
+  assert.equal(location?.city, "");
+  assert.equal(location?.cityCode, "");
+  assert.ok(location?.lat);
+  assert.ok(location?.lng);
+});
+
+test("still resolves a city when the first record already knows it", () => {
+  const location = resolvePlaceLocation({ province: "浙江", city: "杭州" });
+  assert.equal(location?.city, "杭州市");
 });

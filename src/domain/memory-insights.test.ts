@@ -42,8 +42,17 @@ test("counts moments, unique cities, and life states", () => {
   assert.deepEqual(stats, { moments: 3, cities: 2, lifeStates: 2 });
 });
 
-test("selects the earliest memory for a retrospective return", () => {
+test("ignores sample pages when counting a life", () => {
+  const stats = buildLifeStats([
+    memory({ id: "sample", isExample: true, city: "哈尔滨" }),
+    memory({ id: "own", city: "广州", selfState: "重新开始" }),
+  ]);
+  assert.deepEqual(stats, { moments: 1, cities: 1, lifeStates: 1 });
+});
+
+test("selects the earliest personal memory for a retrospective return", () => {
   const earliest = memory({ id: "early", date: "2018-01" });
   const latest = memory({ id: "late", date: "2026-01" });
-  assert.equal(recallCandidate([latest, earliest])?.id, "early");
+  const sample = memory({ id: "sample", date: "2010-01", isExample: true });
+  assert.equal(recallCandidate([latest, sample, earliest])?.id, "early");
 });
