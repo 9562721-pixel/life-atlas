@@ -5193,6 +5193,80 @@ html[data-visual-skin="realist"] .atlas-map-index span {
   letter-spacing: 0.12em;
 }
 
+/* Make the province rooms discoverable before the first click. */
+.atlas-map-discover {
+  position: absolute;
+  z-index: 8;
+  top: 72px;
+  left: 32px;
+  display: grid;
+  gap: 5px;
+  max-width: 190px;
+  padding: 11px 14px 12px;
+  border-left: 2px solid currentColor;
+  pointer-events: none;
+}
+.atlas-map-discover strong {
+  font-family: "Noto Serif SC", serif;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+}
+.atlas-map-discover span {
+  font-family: "Noto Sans SC", sans-serif;
+  font-size: 11px;
+  line-height: 1.65;
+}
+html[data-visual-skin="archive"] .atlas-map-discover {
+  color: #8d3b31;
+  background: rgba(244, 239, 228, 0.76);
+}
+html[data-visual-skin="archive"] .atlas-map-discover span {
+  color: rgba(48, 44, 38, 0.68);
+}
+html[data-visual-skin="realist"] .atlas-map-discover {
+  color: #f1e8d8;
+  background: rgba(22, 20, 18, 0.56);
+  backdrop-filter: blur(8px);
+}
+html[data-visual-skin="realist"] .atlas-map-discover span {
+  color: rgba(241, 232, 216, 0.72);
+}
+html[data-visual-skin="archive"] .atlas-map-index__label,
+html[data-visual-skin="realist"] .atlas-map-index__label {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 118px;
+  margin-right: 2px;
+  padding-right: 12px;
+  border-right: 1px solid currentColor;
+  font-size: 10px !important;
+  letter-spacing: 0.08em !important;
+}
+html[data-visual-skin="archive"] .atlas-map-index__label {
+  color: #8d3b31;
+}
+html[data-visual-skin="realist"] .atlas-map-index__label {
+  color: #f0c0ad;
+}
+@media (max-width: 720px) {
+  .atlas-map-discover {
+    top: 54px;
+    left: 16px;
+    max-width: 160px;
+    padding: 8px 10px 9px;
+  }
+  .atlas-map-discover strong { font-size: 13px; }
+  .atlas-map-discover span { font-size: 10px; }
+  html[data-visual-skin="archive"] .atlas-map-index__label,
+  html[data-visual-skin="realist"] .atlas-map-index__label {
+    min-width: 96px;
+    padding-right: 8px;
+    font-size: 9px !important;
+  }
+}
+
 html[data-visual-skin="realist"] .atlas-map-home .province-label {
   color: rgba(241, 232, 216, 0.7) !important;
   text-shadow: 0 1px 5px rgba(16, 15, 14, 0.92) !important;

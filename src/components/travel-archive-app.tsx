@@ -1597,11 +1597,16 @@ export function TravelArchiveApp() {
                   待探索
                 </p>
                 <p className="atlas-map-verse">选一个地方，翻看你的故事。</p>
+                <aside className="atlas-map-discover" aria-label="省份页面入口提示">
+                  <strong>省份页面</strong>
+                  <span>点地图上的省名，进入这一省的故事页。</span>
+                </aside>
                 <button className="atlas-map-turn" type="button" onClick={turnFromMap}>
-                  <span>翻开各省</span>
+                  <span>打开省份页面</span>
                   <CaretRight size={22} weight="light" />
                 </button>
-                <nav className="atlas-map-index" aria-label="省份目录">
+                <nav className="atlas-map-index" aria-label="省份页面目录">
+                  <span className="atlas-map-index__label">省份页面 · 点击省名进入</span>
                   {rooms.map((room, index) => (
                     <button
                       key={room.shortName}
